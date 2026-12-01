@@ -120,6 +120,11 @@ class Router:
         self.street_index = NodeIndex(street_nodes) if street_nodes else self.index
         self.closed_edges = set()  # (u, v) directed pairs
         self.closed_nodes = set()
+        # Single-source Dijkstra memo: idle units are always at their home
+        # station, so the same 7 sources are queried every decide() call.
+        # Keyed by (source node, closure version); closures invalidate.
+        self._dist_cache = {}
+        self._closure_version = 0
 
     def nearest_node(self, lat, lon):
         nid, d = self.street_index.nearest(lat, lon)
@@ -169,13 +174,19 @@ class Router:
         """Single-source Dijkstra: {node_id: travel seconds} from the
         nearest node to (lat, lon), over active edges only. One call serves
         all destinations -- the baseline uses this instead of one Dijkstra
-        per (unit, incident) pair."""
+        per (unit, incident) pair. Memoized per source node: idle units sit
+        at their home stations, so repeat queries are free."""
         src, _ = self.nearest_node(lat, lon)
+        key = (src, self._closure_version)
+        cached = self._dist_cache.get(key)
+        if cached is not None:
+            return src, cached
         view = nx.subgraph_view(
             self.graph,
             filter_edge=lambda u, v: self._active(u, v),
         )
         lengths, _ = nx.single_source_dijkstra(view, src, weight="seconds")
+        self._dist_cache[key] = lengths
         return src, lengths
 
     def travel_seconds_cached(self, lengths, src_node, to_lat, to_lon):
@@ -186,13 +197,16 @@ class Router:
 
     def close_edge(self, u, v):
         self.closed_edges.add((u, v))
+        self._closure_version += 1
 
     def close_node(self, nid):
         self.closed_nodes.add(nid)
+        self._closure_version += 1
 
     def reopen_all(self):
         self.closed_edges.clear()
         self.closed_nodes.clear()
+        self._closure_version += 1
 
     def stats(self):
         return {"nodes": self.graph.number_of_nodes(),

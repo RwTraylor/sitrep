@@ -180,6 +180,9 @@ class World:
 
     # -- tick ------------------------------------------------------------
     def step(self):
+        # Advance the clock first, then deliver events due at the new tick:
+        # an event scheduled at tick T exists in the world during tick T.
+        self.tick += 1
         self._deliver_due_events()
         now_s = self.tick * TICK_S
         for unit in self.units.values():
@@ -190,7 +193,6 @@ class World:
                     self._release_unit(unit, now_s)
             elif unit.status == UNIT_RETURNING and unit.route is not None:
                 self._move_unit(unit, now_s, returning=True)
-        self.tick += 1
         if self.phase == PHASE_RESPONSE and not self._active_incidents():
             self.phase = PHASE_RECOVERY
 

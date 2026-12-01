@@ -116,6 +116,17 @@ def test_reopen_restores_route(router):
     assert r1["nodes"] == r0["nodes"]
 
 
+def test_distances_memoized_and_invalidated_on_closure(router):
+    _, d1 = router.distances_from(*ALAMO)
+    _, d2 = router.distances_from(*ALAMO)
+    assert d1 is d2  # same cached dict
+    nid, _ = router.nearest_node(*ALAMO)
+    router.close_node(nid)
+    _, d3 = router.distances_from(*ALAMO)
+    assert d3 is not d1  # closure version bump invalidates
+    router.reopen_all()
+
+
 def test_build_graph_respects_oneway():
     osm = {"nodes": {"1": (29.42, -98.48), "2": (29.42, -98.47)},
            "ways": [{"id": 1, "nodes": [1, 2],
