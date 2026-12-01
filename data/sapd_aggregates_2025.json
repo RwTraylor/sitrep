@@ -1,0 +1,195 @@
+{
+  "source": "SAPD Calls for Service, City of San Antonio Open Data (data.sanantonio.gov), CC BY 4.0",
+  "dataset_url": "https://data.sanantonio.gov/dataset/sapd-calls-for-service",
+  "resource_id": "9cb17985-ac16-49a6-ad69-6fe5ad8f2bf5",
+  "pulled": "2026-12-01",
+  "method": "CKAN datastore_search_sql (aggregates) + datastore_search sample (hourly/zips, client-side)",
+  "caveat": "SUBSTRING/EXTRACT SQL functions are rejected by the datastore (HTTP 403), so hourly and ZIP distributions come from a 2,000-record sample (most recent CENTRAL+Emergency records, 754 of them from 2025), computed client-side. Counts below are exact SQL aggregates unless marked sample.",
+  "central_emergency_2025_total": 1346,
+  "central_emergency_problems_2025": [
+    [
+      "Shooting In Progress",
+      610
+    ],
+    [
+      "Cutting In Progress",
+      259
+    ],
+    [
+      "Robbery of Individual Progres",
+      234
+    ],
+    [
+      "Robbery In Progress",
+      106
+    ],
+    [
+      "Rape In Progress",
+      61
+    ],
+    [
+      "Officer In Trouble In Progres",
+      59
+    ],
+    [
+      "Accident Major Officer",
+      12
+    ],
+    [
+      "Officer EMS In Trouble in Pro",
+      5
+    ]
+  ],
+  "central_all_problems_2025_top20": [
+    [
+      "On Site Activity",
+      41142
+    ],
+    [
+      "Patrol By",
+      32048
+    ],
+    [
+      "Disturbance",
+      24703
+    ],
+    [
+      "911 Hang Up",
+      23825
+    ],
+    [
+      "Traffic Related",
+      18559
+    ],
+    [
+      "Welfare Check",
+      9630
+    ],
+    [
+      "Accident Minor",
+      7815
+    ],
+    [
+      "Prisoner Transport",
+      7283
+    ],
+    [
+      "Suspicious Person",
+      7260
+    ],
+    [
+      "Miscellaneous",
+      6991
+    ],
+    [
+      "Disturbance Family",
+      5606
+    ],
+    [
+      "Assault In Progress",
+      5435
+    ],
+    [
+      "Disturbance Loud Music",
+      5137
+    ],
+    [
+      "Shot Fired/Heard",
+      4595
+    ],
+    [
+      "Burglary Alarm",
+      4184
+    ],
+    [
+      "Theft",
+      4024
+    ],
+    [
+      "Assist the Public",
+      3881
+    ],
+    [
+      "Accident Major",
+      3559
+    ],
+    [
+      "Suspicious Vehicle",
+      3473
+    ],
+    [
+      "Homeless Related",
+      2996
+    ]
+  ],
+  "response_seconds_central_emergency_2025": {
+    "priority_1": {
+      "n": 1006,
+      "mean_s": 283,
+      "median_s": 244
+    }
+  },
+  "hourly_central_emergency_2025_sample": {
+    "n": 754,
+    "counts_00_to_23": [
+      51,
+      46,
+      24,
+      24,
+      29,
+      13,
+      10,
+      15,
+      7,
+      17,
+      13,
+      12,
+      19,
+      36,
+      45,
+      31,
+      28,
+      41,
+      34,
+      38,
+      47,
+      64,
+      49,
+      61
+    ]
+  },
+  "central_top_zips_2025_sample": [
+    [
+      "78207",
+      537
+    ],
+    [
+      "78213",
+      67
+    ],
+    [
+      "78201",
+      65
+    ],
+    [
+      "78212",
+      32
+    ],
+    [
+      "78237",
+      18
+    ],
+    [
+      "78204",
+      17
+    ],
+    [
+      "78228",
+      16
+    ],
+    [
+      "78230",
+      2
+    ]
+  ]
+}

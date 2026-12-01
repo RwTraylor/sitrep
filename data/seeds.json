@@ -1,0 +1,277 @@
+{
+  "source": "SAPD Calls for Service, City of San Antonio Open Data (data.sanantonio.gov), CC BY 4.0",
+  "dataset_url": "https://data.sanantonio.gov/dataset/sapd-calls-for-service",
+  "resource_id": "9cb17985-ac16-49a6-ad69-6fe5ad8f2bf5",
+  "window": "2025-01-01 to 2025-12-31 (pulled 2026-12-01; 2025 complete year in file)",
+  "scope": "Service_Area=CENTRAL",
+  "notes": [
+    "Dataset carries Postal_Code + Service_Area, NOT coordinates. Scenario locations are sampled inside the downtown/central bbox; problem types, hour-of-day and response-time stats are real.",
+    "Response_Date is the call time; Seconds is SAPD's recorded response time (call to arrival)."
+  ],
+  "central_emergency_2025_total": 1346,
+  "central_emergency_problems_2025": [
+    [
+      "Shooting In Progress",
+      610
+    ],
+    [
+      "Cutting In Progress",
+      259
+    ],
+    [
+      "Robbery of Individual Progres",
+      234
+    ],
+    [
+      "Robbery In Progress",
+      106
+    ],
+    [
+      "Rape In Progress",
+      61
+    ],
+    [
+      "Officer In Trouble In Progres",
+      59
+    ],
+    [
+      "Accident Major Officer",
+      12
+    ],
+    [
+      "Officer EMS In Trouble in Pro",
+      5
+    ]
+  ],
+  "central_all_problems_2025_top": [
+    [
+      "On Site Activity",
+      41142
+    ],
+    [
+      "Patrol By",
+      32048
+    ],
+    [
+      "Disturbance",
+      24703
+    ],
+    [
+      "911 Hang Up",
+      23825
+    ],
+    [
+      "Traffic Related",
+      18559
+    ],
+    [
+      "Welfare Check",
+      9630
+    ],
+    [
+      "Accident Minor",
+      7815
+    ],
+    [
+      "Prisoner Transport",
+      7283
+    ],
+    [
+      "Suspicious Person",
+      7260
+    ],
+    [
+      "Miscellaneous",
+      6991
+    ],
+    [
+      "Disturbance Family",
+      5606
+    ],
+    [
+      "Assault In Progress",
+      5435
+    ],
+    [
+      "Disturbance Loud Music",
+      5137
+    ],
+    [
+      "Shot Fired/Heard",
+      4595
+    ],
+    [
+      "Burglary Alarm",
+      4184
+    ],
+    [
+      "Theft",
+      4024
+    ],
+    [
+      "Assist the Public",
+      3881
+    ],
+    [
+      "Accident Major",
+      3559
+    ],
+    [
+      "Suspicious Vehicle",
+      3473
+    ],
+    [
+      "Homeless Related",
+      2996
+    ]
+  ],
+  "hourly_central_emergency_2025_sample_n": 754,
+  "hourly_central_emergency_2025": [
+    51,
+    46,
+    24,
+    24,
+    29,
+    13,
+    10,
+    15,
+    7,
+    17,
+    13,
+    12,
+    19,
+    36,
+    45,
+    31,
+    28,
+    41,
+    34,
+    38,
+    47,
+    64,
+    49,
+    61
+  ],
+  "central_top_zips_2025_sample": [
+    [
+      "78207",
+      537
+    ],
+    [
+      "78213",
+      67
+    ],
+    [
+      "78201",
+      65
+    ],
+    [
+      "78212",
+      32
+    ],
+    [
+      "78237",
+      18
+    ],
+    [
+      "78204",
+      17
+    ],
+    [
+      "78228",
+      16
+    ]
+  ],
+  "response_seconds_central_emergency_2025": {
+    "priority_1": {
+      "n": 1006,
+      "mean_s": 283,
+      "median_s": 244
+    }
+  },
+  "category_map": {
+    "medical": {
+      "sapd_problems": [
+        "Shooting In Progress",
+        "Cutting In Progress",
+        "Rape In Progress",
+        "Assault In Progress",
+        "Officer In Trouble In Progres",
+        "Officer EMS In Trouble in Pro",
+        "Welfare Check",
+        "Disturbance",
+        "Disturbance Family",
+        "Robbery of Individual Progres",
+        "Robbery In Progress"
+      ],
+      "real_2025_central_count": 46708,
+      "share": 0.561
+    },
+    "crash": {
+      "sapd_problems": [
+        "Accident Major",
+        "Accident Minor",
+        "Traffic Related",
+        "Accident Major Officer"
+      ],
+      "real_2025_central_count": 29945,
+      "share": 0.359
+    },
+    "fire": {
+      "sapd_problems": [],
+      "real_2025_central_count": 0,
+      "share": 0.05,
+      "assumption": "No fire-category counterpart in SAPD top counts; 5% is a stated assumption, SAFD-side incidents. To be replaced by SAFD incident data if obtained."
+    },
+    "hazmat": {
+      "sapd_problems": [],
+      "real_2025_central_count": 0,
+      "share": 0.03,
+      "assumption": "No hazmat counterpart in SAPD top counts; 3% is a stated assumption."
+    }
+  },
+  "category_params": {
+    "medical": {
+      "units": [
+        "medic",
+        "engine"
+      ],
+      "on_scene_s": 1500,
+      "severity": 1
+    },
+    "crash": {
+      "units": [
+        "engine",
+        "medic"
+      ],
+      "on_scene_s": 1200,
+      "severity": 2
+    },
+    "fire": {
+      "units": [
+        "engine",
+        "engine"
+      ],
+      "on_scene_s": 1800,
+      "severity": 1
+    },
+    "hazmat": {
+      "units": [
+        "engine"
+      ],
+      "on_scene_s": 2400,
+      "severity": 3
+    }
+  },
+  "bbox": {
+    "south": 29.4,
+    "west": -98.53,
+    "north": 29.46,
+    "east": -98.45
+  },
+  "coverage_targets_s": [
+    300,
+    480
+  ],
+  "mix_derivation": "medical/crash shares computed from real 2025 CENTRAL counts of the mapped SAPD problems (medical 46708, crash 29945, grounded 76653); fire/hazmat are stated assumptions at 5%/3%, grounded mix scaled to 92%."
+}
