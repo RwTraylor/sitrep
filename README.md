@@ -79,7 +79,21 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   **response improvement 8.1%, coverage ≤300s +3.3 pp**.
   Baseline-with-drones exactly reproduces the Day 1 5-seed smoke
   (parity verified: drones did not change baseline ground metrics).
-  50-seed eval running; numbers go in `evals/day2-50.json` when it lands.
+  50-seed eval DONE (`evals/day2-50.json`, 50 scenarios, 300 incidents,
+  both policies with drones): baseline mean **206.9s**, median run mean
+  208.8s, p95 of run p95 465.0s, coverage 79.0% ≤300s / 98.0% ≤480s,
+  294/300 responded; agents mean **197.2s**, median run mean 201.0s,
+  p95 460.0s, coverage 81.7% / 98.0%, 294/300 responded —
+  **response improvement 4.7%, coverage ≤300s +2.7 pp, ≤480s +0.0 pp**.
+  Baseline-with-drones exactly reproduces the Day 1 baseline-50
+  aggregates (parity verified at 50 seeds). Per-seed: agents better on
+  19 seeds, tied on 31, worse on **0**. The 5-seed 8.1% was small-sample
+  noise; 4.7% is the honest number. Both policies hit the same wall on
+  the saturated runs (worst run mean 325.8s, same 6 uncovered) — the
+  fleet, not the policy, is the binding constraint there. Drones:
+  264 baseline / 266 agents dispatches, 259 / 261 surveys completed,
+  mean survey time 706.5s / 713.7s (creation → survey complete),
+  **0 low-battery RTB events** in 530 dispatches.
 - Tests: **72 passing** (40 Day 1 + 32 Day 2: 15 drones, 13 agents,
   4 replay).
   New `tests/conftest.py` StubRouter so drone/agent tests run in seconds

@@ -14,6 +14,7 @@ Snapshot shape (one entry per tick):
 """
 import argparse
 import json
+import os
 
 from .agents import AgentTeam
 from .policies import GreedyBaseline
@@ -22,6 +23,9 @@ from .sim import TICK_S, Event, World
 from .routing import Router
 
 POLICIES = {"baseline": GreedyBaseline, "agents": AgentTeam}
+
+DEFAULT_ROUTER = os.path.join(
+    os.path.dirname(__file__), "..", "data", "osm_downtown.json")
 
 
 def snapshot(world):
@@ -86,9 +90,10 @@ def main():
     ap = argparse.ArgumentParser(description="Record a SITREP replay.")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--policy", choices=sorted(POLICIES), default="agents")
+    ap.add_argument("--router", default=DEFAULT_ROUTER)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    router = Router()
+    router = Router(args.router)
     scenario = generate_scenario(args.seed)
     doc = record(POLICIES[args.policy](), scenario, router)
     with open(args.out, "w") as fh:
