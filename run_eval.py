@@ -1,11 +1,14 @@
 """SITREP eval runner.
 
 Usage:
-    python run_eval.py --n 50 --seed-start 0 --out evals/baseline-50.json
+    python run_eval.py --n 50 --seed-start 0 --out evals/day2-50.json
     python run_eval.py --n 5 --seed-start 0   (quick smoke run)
+    python run_eval.py --n 50 --no-drones --out evals/baseline-nodrone-50.json
+    python run_eval.py --n 50 --baseline-only
 
-Prints the measured outcome table to stdout. Exit code 0 only when the
-harness completed and wrote its output.
+Runs the greedy baseline AND the coordinated agent team over the SAME
+scenarios/seeds and prints the measured comparison -- the thesis number.
+Exit code 0 only when the harness completed and wrote its output.
 """
 import argparse
 import json
@@ -14,8 +17,13 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from src.harness import run_eval
+from src.agents import AgentTeam
+from src.harness import compare, run_eval
 from src.policies import GreedyBaseline
+
+
+def _fmt(v, nd=1):
+    return f"{v:.{nd}f}" if v is not None else "n/a"
 
 
 def main():
@@ -25,23 +33,42 @@ def main():
     ap.add_argument("--incidents", type=int, default=6)
     ap.add_argument("--duration-min", type=int, default=30)
     ap.add_argument("--out", default=None)
+    ap.add_argument("--no-drones", action="store_true",
+                    help="run the fleet without drones (Day 1 parity check)")
+    ap.add_argument("--baseline-only", action="store_true")
+    ap.add_argument("--agents-only", action="store_true")
     args = ap.parse_args()
 
+    policies = []
+    if not args.agents_only:
+        policies.append(GreedyBaseline())
+    if not args.baseline_only:
+        policies.append(AgentTeam())
+
     results = run_eval(n=args.n, seed_start=args.seed_start,
-                       policies=[GreedyBaseline()],
+                       policies=policies,
                        n_incidents=args.incidents,
-                       duration_min=args.duration_min, out_path=args.out)
+                       duration_min=args.duration_min, out_path=args.out,
+                       with_drones=not args.no_drones)
     for name, data in results["policies"].items():
         a = data["aggregate"]
         print(f"policy: {name}")
         print(f"  scenarios: {a['runs']}  incidents: {a['incidents']}  "
               f"responded: {a['responded']}  uncovered: {a['uncovered']}")
-        print(f"  mean response: {a['mean_response_s']:.1f}s  "
-              f"median run mean: {a['median_run_mean_s']:.1f}s  "
-              f"p95 of run p95: {a['p95_of_run_p95_s']:.1f}s  "
-              f"worst run mean: {a['worst_run_mean_s']:.1f}s")
+        print(f"  mean response: {_fmt(a['mean_response_s'])}s  "
+              f"median run mean: {_fmt(a['median_run_mean_s'])}s  "
+              f"p95 of run p95: {_fmt(a['p95_of_run_p95_s'])}s  "
+              f"worst run mean: {_fmt(a['worst_run_mean_s'])}s")
         print(f"  coverage <=300s: {a['coverage_300s']*100:.1f}%  "
               f"<=480s: {a['coverage_480s']*100:.1f}%")
+    if len(policies) == 2:
+        runs_b = results["policies"][GreedyBaseline.name]["runs"]
+        runs_a = results["policies"][AgentTeam.name]["runs"]
+        c = compare(runs_b, runs_a)
+        print("comparison (agents vs baseline):")
+        print(f"  response time improvement: {_fmt(c['response_time_improvement_pct'])}%")
+        print(f"  coverage <=300s improvement: {_fmt(c['coverage_300s_improvement_pp'])} pp")
+        print(f"  coverage <=480s improvement: {_fmt(c['coverage_480s_improvement_pp'])} pp")
     if args.out:
         print(f"wrote {args.out}")
     return 0

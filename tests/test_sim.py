@@ -26,15 +26,24 @@ def add_inc(world, lat=29.4257, lon=-98.4861, category="medical", tick=None):
                               ["medic", "engine"], 600, 1, tick=tick)
 
 
-def test_fleet_is_14_units_from_7_real_stations(router):
+def test_fleet_is_16_units_from_7_real_stations_plus_2_drones(router):
     fleet = build_fleet()
-    assert len(fleet) == 14
+    assert len(fleet) == 16
     assert len(STATIONS) == 7
     kinds = sorted(u.kind for u in fleet)
-    assert kinds == ["engine"] * 7 + ["medic"] * 7
+    assert kinds == ["drone"] * 2 + ["engine"] * 7 + ["medic"] * 7
     for u in fleet:
         assert u.status == UNIT_IDLE
         assert u.lat == u.home[0] and u.lon == u.home[1]
+    drones = [u for u in fleet if u.kind == "drone"]
+    assert [d.id for d in drones] == ["DRONE-01", "DRONE-02"]
+    assert all(d.battery_s == 1500.0 for d in drones)
+
+
+def test_fleet_without_drones_is_14_ground_units(router):
+    fleet = build_fleet(with_drones=False)
+    assert len(fleet) == 14
+    assert all(u.kind in ("engine", "medic") for u in fleet)
 
 
 def test_add_incident_moves_phase_to_response(router):

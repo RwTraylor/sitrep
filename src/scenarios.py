@@ -37,13 +37,27 @@ def load_seeds(path=None):
         return json.load(fh)
 
 
-def build_fleet(seeds=None):
-    """One engine + one medic per central station: 14 units."""
+# Drone recon bases (Dec 2): two quadcopter-class UAS, spread across the
+# bbox so either half of downtown is a short flight. Stated assumption.
+DRONE_BASES = [
+    ("DRONE-01", "SAFD Station 1", 29.426888, -98.476648),
+    ("DRONE-02", "SAFD Station 6", 29.451296, -98.498408),
+]
+
+
+def build_fleet(seeds=None, with_drones=True):
+    """One engine + one medic per central station: 14 units. Plus 2 drones
+    when with_drones (default): 16 units total. Both policies run with the
+    same fleet -- the drones are a shared capability, not an agents-only
+    advantage."""
     from .sim import Unit
     units = []
     for i, (name, lat, lon) in enumerate(STATIONS):
         units.append(Unit(f"ENG-{i+1:02d}", "engine", lat, lon, name))
         units.append(Unit(f"MED-{i+1:02d}", "medic", lat, lon, name))
+    if with_drones:
+        for drone_id, name, lat, lon in DRONE_BASES:
+            units.append(Unit(drone_id, "drone", lat, lon, name))
     return units
 
 

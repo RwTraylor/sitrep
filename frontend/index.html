@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SITREP — San Antonio Emergency Operations Center</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: #0f1720; color: #e6edf3; }
+  header { padding: 10px 16px; background: #16222e; border-bottom: 1px solid #2a3a4a; }
+  header h1 { margin: 0; font-size: 19px; letter-spacing: .5px; }
+  header h1 span { color: #58a6ff; }
+  header p { margin: 2px 0 0; font-size: 13px; color: #9fb0c0; }
+  #layout { display: flex; gap: 10px; padding: 10px; align-items: stretch; }
+  #map-col { flex: 1 1 62%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  #map { height: 62vh; min-height: 420px; border: 1px solid #2a3a4a; border-radius: 6px; }
+  #controls { background: #16222e; border: 1px solid #2a3a4a; border-radius: 6px;
+              padding: 8px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #controls button { background: #1f6feb; color: #fff; border: 0; border-radius: 5px;
+                     padding: 6px 14px; font-size: 14px; cursor: pointer; }
+  #controls button:hover { background: #388bfd; }
+  #controls select { background: #0f1720; color: #e6edf3; border: 1px solid #2a3a4a;
+                     border-radius: 5px; padding: 5px; }
+  #tick { flex: 1 1 160px; }
+  #clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 150px; }
+  #side { flex: 0 0 36%; min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: #16222e; border: 1px solid #2a3a4a; border-radius: 6px; padding: 10px 12px; }
+  .card h2 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase;
+             letter-spacing: .6px; color: #9fb0c0; }
+  .card p, .card li { font-size: 13px; line-height: 1.45; }
+  #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
+  #metrics b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #cam-map { height: 220px; border: 1px solid #2a3a4a; border-radius: 4px; }
+  #cam-readout { font-size: 13px; margin-top: 6px; line-height: 1.5; }
+  #cam-readout .sim-label { color: #f0b429; font-weight: 700; }
+  #incidents { max-height: 220px; overflow-y: auto; }
+  #incidents table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  #incidents th, #incidents td { text-align: left; padding: 3px 4px;
+                                 border-bottom: 1px solid #22303d; }
+  #incidents th { color: #9fb0c0; }
+  #city-cams a { color: #58a6ff; }
+  #city-cams .demo-label { color: #f0b429; font-weight: 700; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff;
+         display: inline-block; text-align: center; line-height: 12px;
+         font-size: 10px; font-weight: 700; color: #fff; }
+  .unit-dot { width: 18px; height: 18px; border-radius: 4px; border: 2px solid #fff;
+              display: inline-block; text-align: center; line-height: 14px;
+              font-size: 11px; font-weight: 700; color: #fff; }
+  #status { font-size: 13px; color: #f0b429; }
+  @media (max-width: 900px) {
+    #layout { flex-direction: column; }
+    #side { flex-basis: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>SITREP <span>// San Antonio Emergency Operations Center</span></h1>
+  <p>Live multi-agent coordination on a real San Antonio road network. Scenarios seeded
+  from real SAPD Calls for Service data. Response time = first <b>ground</b> unit on
+  scene; drones are eyes only. Toggle the policy to compare the coordinated agent team
+  against the greedy baseline on the same scenario.</p>
+</header>
+
+<div id="layout">
+  <div id="map-col">
+    <div id="map"></div>
+    <div id="controls">
+      <button id="play">▶ Play</button>
+      <input id="tick" type="range" min="0" max="0" value="0" step="1">
+      <span id="clock">t = 0:00</span>
+      <label>Speed
+        <select id="speed">
+          <option value="4">1×</option>
+          <option value="16" selected>4×</option>
+          <option value="60">16×</option>
+        </select>
+      </label>
+      <label>Policy
+        <select id="policy">
+          <option value="agents" selected>Coordinated agents</option>
+          <option value="baseline">Greedy baseline</option>
+        </select>
+      </label>
+    </div>
+    <div id="status"></div>
+  </div>
+
+  <div id="side">
+    <div class="card">
+      <h2>Measured outcome — this scenario</h2>
+      <div id="metrics"><p>Loading replay…</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Drone camera</h2>
+      <div id="cam-map"></div>
+      <div id="cam-readout">No drone airborne.</div>
+      <p><span class="sim-label">SIMULATED DRONE CAMERA</span> — synthetic top-down
+      aerial view of the active drone's target area. Not a live feed.</p>
+    </div>
+
+    <div class="card" id="incidents">
+      <h2>Incidents</h2>
+      <table>
+        <thead><tr><th>ID</th><th>Type</th><th>Sev</th><th>Status</th>
+        <th>Response</th><th>Survey</th></tr></thead>
+        <tbody id="inc-body"><tr><td colspan="6">—</td></tr></tbody>
+      </table>
+    </div>
+
+    <div class="card" id="city-cams">
+      <h2>City cameras — demo layer</h2>
+      <p><span class="demo-label">DEMO ONLY</span> — public highway cameras, never
+      eval inputs. TxDOT cameras are refreshing still images (every 1–5 min),
+      not continuous video; no login or key needed for any of these.</p>
+      <ul>
+        <li><a href="https://opencam.live/traffic-cameras/texas/san-antonio" target="_blank" rel="noopener">opencam.live — San Antonio</a> (117 live road cameras)</li>
+        <li><a href="https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal" target="_blank" rel="noopener">Verified frame — US 281 at Olmos</a></li>
+        <li><a href="https://its.txdot.gov/ITS_V3/sat/sat.htm" target="_blank" rel="noopener">TxDOT TransGuide — San Antonio cameras</a></li>
+        <li><a href="https://www.drivetexas.org" target="_blank" rel="noopener">DriveTexas</a> (official TxDOT portal)</li>
+        <li><a href="https://www.webcam.travel/en/city/San-Antonio_R253556/traffic" target="_blank" rel="noopener">webcam.travel — San Antonio traffic</a></li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const CENTER = [29.43, -98.49];
+const map = L.map("map").setView(CENTER, 14);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+  { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+
+const camMap = L.map("cam-map", { zoomControl: false, attributionControl: false })
+  .setView(CENTER, 15);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 19, attribution: "Esri World Imagery" }).addTo(camMap);
+
+const SEV_COLOR = { 1: "#e5484d", 2: "#f76b15", 3: "#f5d90a" };
+const incMarkers = new Map(), unitMarkers = new Map(), camMarkers = new Map();
+let doc = null, tickIdx = 0, playing = false, timer = null;
+
+function fmtT(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return m + ":" + String(sec).padStart(2, "0");
+}
+function fmtResp(s) { return s === null || s === undefined ? "—" : Math.round(s) + "s"; }
+
+function incIcon(inc) {
+  const color = SEV_COLOR[inc.severity] || "#888";
+  const ring = inc.surveyed ? "box-shadow:0 0 0 3px #3fb950;" : "";
+  return L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8],
+    html: `<span class="dot" style="background:${color};${ring}"></span>` });
+}
+function unitIcon(u) {
+  if (u.kind === "drone") {
+    const col = u.status === "on_scene" ? "#3fb950" : "#58a6ff";
+    return L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
+      html: `<span class="unit-dot" style="background:${col};border-radius:50%">D</span>` });
+  }
+  const letter = u.kind === "medic" ? "M" : "E";
+  const col = u.status === "on_scene" ? "#3fb950"
+            : u.status === "returning" ? "#9fb0c0" : "#1f6feb";
+  return L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
+    html: `<span class="unit-dot" style="background:${col}">${letter}</span>` });
+}
+
+function render(i) {
+  if (!doc) return;
+  tickIdx = Math.max(0, Math.min(i, doc.ticks.length - 1));
+  const snap = doc.ticks[tickIdx];
+  document.getElementById("tick").value = tickIdx;
+  document.getElementById("clock").textContent =
+    "t = " + fmtT(snap.t) + "  ·  tick " + (tickIdx + 1) + "/" + doc.ticks.length;
+
+  // Incidents
+  const seenInc = new Set();
+  for (const inc of snap.incidents) {
+    seenInc.add(inc.id);
+    let mk = incMarkers.get(inc.id);
+    if (!mk) { mk = L.marker([inc.lat, inc.lon]).addTo(map); incMarkers.set(inc.id, mk); }
+    mk.setLatLng([inc.lat, inc.lon]);
+    mk.setIcon(incIcon(inc));
+    mk.bindTooltip(`${inc.id} · ${inc.category} · sev ${inc.severity} · ${inc.status}` +
+      (inc.surveyed ? ` · surveyed by ${inc.surveyed_by}` : ""));
+  }
+  // Units
+  const seenUnit = new Set();
+  for (const u of snap.units) {
+    seenUnit.add(u.id);
+    let mk = unitMarkers.get(u.id);
+    if (!mk) { mk = L.marker([u.lat, u.lon]).addTo(map); unitMarkers.set(u.id, mk); }
+    mk.setLatLng([u.lat, u.lon]);
+    mk.setIcon(unitIcon(u));
+    mk.bindTooltip(`${u.id} · ${u.kind} · ${u.status}` +
+      (u.incident_id ? ` → ${u.incident_id}` : "") +
+      (u.battery_s !== null && u.battery_s !== undefined
+        ? ` · battery ${Math.round(u.battery_s / 15)}%` : ""));
+  }
+  // Incident table
+  document.getElementById("inc-body").innerHTML = snap.incidents.map(inc =>
+    `<tr><td>${inc.id}</td><td>${inc.category}</td><td>${inc.severity}</td>` +
+    `<td>${inc.status}</td><td>${fmtResp(inc.response_s)}</td>` +
+    `<td>${inc.surveyed ? "✓ " + inc.surveyed_by : "—"}</td></tr>`).join("") ||
+    `<tr><td colspan="6">No incidents yet.</td></tr>`;
+
+  // Drone camera: first airborne/on-scene drone, else none.
+  const drone = snap.units.find(u => u.kind === "drone" &&
+    (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
+  const readout = document.getElementById("cam-readout");
+  camMarkers.forEach(m => camMap.removeLayer(m));
+  camMarkers.clear();
+  if (drone) {
+    const target = snap.incidents.find(x => x.id === drone.incident_id);
+    const center = target ? [target.lat, target.lon] : [drone.lat, drone.lon];
+    camMap.setView(center, 16);
+    const dm = L.marker([drone.lat, drone.lon], { icon: unitIcon(drone) }).addTo(camMap);
+    dm.bindTooltip(`${drone.id} · ${drone.status}`);
+    camMarkers.set("drone", dm);
+    if (target) {
+      const tm = L.marker([target.lat, target.lon], { icon: incIcon(target) }).addTo(camMap);
+      tm.bindTooltip(`${target.id} · ${target.category}`);
+      camMarkers.set("target", tm);
+    }
+    for (const u of snap.units) {
+      if (u.kind !== "drone" && u.incident_id === drone.incident_id) {
+        const gm = L.marker([u.lat, u.lon], { icon: unitIcon(u) }).addTo(camMap);
+        gm.bindTooltip(`${u.id} · ${u.status}`);
+        camMarkers.set(u.id, gm);
+      }
+    }
+    const batt = drone.battery_s !== null && drone.battery_s !== undefined
+      ? Math.round(drone.battery_s / 15) + "%" : "—";
+    readout.innerHTML = `<b>${drone.id}</b> · ${drone.status} · battery ${batt}` +
+      (target ? ` · over <b>${target.id}</b> (${target.category}, sev ${target.severity})` +
+        (target.surveyed ? ` · <b>survey complete</b> (${target.surveyed_by})` : " · surveying…") : "");
+  } else {
+    readout.textContent = "No drone airborne.";
+  }
+}
+
+function renderMetrics() {
+  if (!doc) return;
+  const m = doc.metrics;
+  const pct = x => (x === null || x === undefined) ? "—" : Math.round(x * 1000) / 10 + "%";
+  const sec = x => (x === null || x === undefined) ? "—" : Math.round(x) + "s";
+  document.getElementById("metrics").innerHTML =
+    `<div>Mean response<br><b>${sec(m.mean_response_s)}</b></div>` +
+    `<div>Median run mean<br><b>${sec(m.median_run_mean_s)}</b></div>` +
+    `<div>Coverage ≤ 300s<br><b>${pct(m.coverage_300s)}</b></div>` +
+    `<div>Coverage ≤ 480s<br><b>${pct(m.coverage_480s)}</b></div>` +
+    `<div>Responded<br><b>${m.responded} / ${m.responded + m.uncovered}</b></div>` +
+    `<div>Incidents surveyed<br><b>${m.surveyed}</b></div>` +
+    `<div>Drone dispatches<br><b>${m.drone_dispatches}</b></div>` +
+    `<div>Policy<br><b>${doc.policy}</b></div>`;
+}
+
+async function loadReplay(policy) {
+  const status = document.getElementById("status");
+  status.textContent = "Loading replay…";
+  try {
+    const res = await fetch(`replay-seed0-${policy}.json`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    doc = await res.json();
+  } catch (e) {
+    status.textContent = "Replay data not found yet — generate it with: " +
+      "python -m src.replay --seed 0 --policy agents --out frontend/replay-seed0-agents.json " +
+      "(and --policy baseline for the baseline file).";
+    return;
+  }
+  status.textContent = "";
+  document.getElementById("tick").max = doc.ticks.length - 1;
+  // Clear old markers; the new replay may differ.
+  incMarkers.forEach(m => map.removeLayer(m)); incMarkers.clear();
+  unitMarkers.forEach(m => map.removeLayer(m)); unitMarkers.clear();
+  tickIdx = 0;
+  renderMetrics();
+  render(0);
+}
+
+function setPlaying(on) {
+  playing = on;
+  document.getElementById("play").textContent = on ? "⏸ Pause" : "▶ Play";
+  clearInterval(timer);
+  if (on) {
+    timer = setInterval(() => {
+      const step = parseInt(document.getElementById("speed").value, 10) / 4;
+      const next = tickIdx + Math.max(1, Math.round(step));
+      if (next >= doc.ticks.length - 1) { render(doc.ticks.length - 1); setPlaying(false); }
+      else render(next);
+    }, 250);
+  }
+}
+
+document.getElementById("play").addEventListener("click", () => {
+  if (!doc) return;
+  setPlaying(!playing);
+});
+document.getElementById("tick").addEventListener("input", e => {
+  setPlaying(false);
+  render(parseInt(e.target.value, 10));
+});
+document.getElementById("policy").addEventListener("change", e => {
+  setPlaying(false);
+  loadReplay(e.target.value);
+});
+document.getElementById("speed").addEventListener("change", () => {
+  if (playing) setPlaying(true);
+});
+
+loadReplay("agents");
+</script>
+</body>
+</html>

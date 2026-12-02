@@ -48,6 +48,111 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m pytest tests/ -q
 ```
 
+## Day 2 status (Dec 2, 2026) — agents + drones DONE, 50-seed eval running
+
+- Four role agents (`src/agents.py`): **Coordinator** (global min-cost
+  matching within severity tiers 1→2→3, cheapest-first; idle + returning
+  units are redirectable), **Scout** (drone dispatch + survey downgrade),
+  **Medic** (re-triage tops up half-served responses while units are still
+  arriving), **Logistics** (read-only fleet picture for the board).
+  Orchestrator `AgentTeam` runs scout → downgrades → coordinator → medic
+  on every world-version bump. `run_eval.py` now runs baseline + agents
+  over the same scenarios/seeds (`--no-drones`, `--baseline-only`,
+  `--agents-only` flags).
+- **Drones** (added Dec 2 at Ricket's direction — see "Drones" below):
+  2 recon units (DRONE-01 at SAFD Station 1, DRONE-02 at Station 6),
+  15 m/s straight-line flight, 1500 s battery, 60 s survey hover,
+  300 s battery-swap turnaround. Dispatchable by BOTH policies (parity).
+- Replay snapshots (`src/replay.py`): per-tick JSON of one scenario run
+  for the frontend playback; deterministic.
+- Frontend (`frontend/index.html`): Leaflet map + playback (policy
+  toggle baseline/agents), EOC board, **drone camera panel** (simulated
+  top-down aerial view of the active drone's target area, Esri satellite
+  tiles, labeled SIMULATED), and a city-cameras demo layer (see "Video
+  sources" below). Replay JSONs: `frontend/replay-seed0-agents.json`
+  and `frontend/replay-seed0-baseline.json`
+  (generate with `python -m src.replay --seed 0 --policy agents
+  --out frontend/replay-seed0-agents.json`).
+- First measured numbers, 5-seed smoke with drones
+  (`evals/day2-5.json`): baseline mean **199.0s**, coverage 83.3% ≤300s /
+  100% ≤480s; agents mean **182.8s**, coverage 86.7% / 100% —
+  **response improvement 8.1%, coverage ≤300s +3.3 pp**.
+  Baseline-with-drones exactly reproduces the Day 1 5-seed smoke
+  (parity verified: drones did not change baseline ground metrics).
+  50-seed eval running; numbers go in `evals/day2-50.json` when it lands.
+- Tests: **72 passing** (40 Day 1 + 32 Day 2: 15 drones, 13 agents,
+  4 replay).
+  New `tests/conftest.py` StubRouter so drone/agent tests run in seconds
+  without the OSM graph.
+- Bugs found and fixed by the Day 2 tests: (1) a drone dispatch used to
+  flip an incident OPEN → RESPONDING, hiding it from the coordinator's
+  open-incident scan so no ground unit ever came — fixed in
+  `sim.py::_dispatch_drone` (a drone on the way is not a response);
+  (2) the matching treated (incident, kind) as one slot, so a fire
+  needing two engines only got one — slots are now counted;
+  (3) `recall` only reopened an incident when its assigned list was
+  empty — it now reopens when no *ground* unit remains.
+
+## Drones
+
+**Stated assumptions (all in `src/sim.py`).** Flight speed 15 m/s
+(~34 mph); battery 1500 s (25 min); survey hover 60 s; battery-swap
+turnaround 300 s after landing; dispatch requires outbound + hover +
+return + 180 s margin; return-to-base fires when the battery can no
+longer cover the return leg + 120 s margin. Straight-line flight (no
+roads in the air). These are planning assumptions, stated openly — the
+same honesty bar as the road speeds and on-scene durations.
+
+**Parity rule (keeps the thesis honest).** Drones are dispatchable by
+BOTH the coordinated team and the greedy baseline. The baseline flies
+them to unsurveyed incidents but never acts on what they see. The
+measured improvement is coordination, not having drones.
+
+**Response definition.** Response time = first GROUND unit arrival.
+A drone arriving on scene is eyes only: it never sets `response_s`,
+never flips an incident to RESPONDING, and a drone alone never counts
+an incident as responded.
+
+**Survey downgrade.** After a drone completes its 60 s survey, a
+**crash** scene's second-listed unit (the medic) is released back to
+the pool and `units_needed` shrinks so nothing re-dispatches a
+replacement. Severity-1 medical/fire scenes are never downgraded;
+hazmat needs its one unit. The baseline never downgrades.
+
+**Return-to-base.** A drone returns home after its survey, when its
+battery can no longer cover the return leg + margin, or when recalled.
+Landing starts the 300 s turnaround (battery swap); the battery refills
+to full when the turnaround completes. A drone in turnaround cannot be
+dispatched.
+
+## Video sources (surveyed Dec 2, 2026 — what is actually reachable)
+
+Free, no credentials, no login, no key for all of these. **TxDOT
+cameras are refreshing still images (every 1–5 min), NOT continuous
+video; no HLS/RTSP stream was verified for any source.** Nothing here
+is a drone or incident-scene feed — highway cameras only. Usable as a
+demo "city cameras" layer only; **never as eval inputs**.
+
+- **opencam.live — San Antonio: 117 live road cameras** (I-35: 33,
+  I-10: 29, I-37: 14, US 281: 9, US 90: 8, SH 151: 5, SH 16: 1),
+  free, no account — https://opencam.live/traffic-cameras/texas/san-antonio
+- One frame URL verified resolving as a real 704×480 image:
+  https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal
+  (US 281 at Olmos)
+- TxDOT TransGuide official San Antonio cameras (public, no login;
+  camera viewer is a JS app) — https://its.txdot.gov/ITS_V3/sat/sat.htm
+- TxDOT live-cameras page ("camera footage is not recorded; for
+  real-time monitoring only") —
+  https://www.txdot.gov/discover/live-traffic-cameras.html
+- DriveTexas (official portal) — https://www.drivetexas.org
+- webcam.travel San Antonio traffic —
+  https://www.webcam.travel/en/city/San-Antonio_R253556/traffic
+- opencctv.org: 6 cams (5 USGS water + 1 TxDOT)
+
+The video layer is built on **simulated drone camera views first**
+(the frontend's drone camera panel); real feeds appear only as the
+demo layer above.
+
 ## Grounding: what is real, what is assumed
 
 **Real.**

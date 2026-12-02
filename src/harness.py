@@ -16,9 +16,9 @@ from .scenarios import build_fleet, generate_scenarios
 from .sim import World
 
 
-def run_scenario(router_path, scenario, policy, seed=None):
+def run_scenario(router_path, scenario, policy, seed=None, with_drones=True):
     router = Router(router_path)
-    world = World(router, build_fleet(), seed=scenario.seed)
+    world = World(router, build_fleet(with_drones=with_drones), seed=scenario.seed)
     last_version = -1  # force a decide() pass on the first tick
     # Schedule the scenario's incidents as events at their ticks.
     from .sim import Event
@@ -83,6 +83,9 @@ def compare(baseline_runs, agent_runs):
         "baseline": b,
         "agents": a,
         "response_time_improvement_pct": pct(a["mean_response_s"], b["mean_response_s"]),
+        "coverage_300s_improvement_pp": (
+            (a["coverage_300s"] - b["coverage_300s"]) * 100
+            if a["coverage_300s"] is not None and b["coverage_300s"] is not None else None),
         "coverage_480s_improvement_pp": (
             (a["coverage_480s"] - b["coverage_480s"]) * 100
             if a["coverage_480s"] is not None and b["coverage_480s"] is not None else None),
@@ -108,7 +111,7 @@ def _percentile(xs, q):
 
 
 def run_eval(n=50, seed_start=0, policies=None, router_path=None,
-             n_incidents=6, duration_min=30, out_path=None):
+             n_incidents=6, duration_min=30, out_path=None, with_drones=True):
     router_path = router_path or os.path.join(
         os.path.dirname(__file__), "..", "data", "osm_downtown.json")
     scenarios = generate_scenarios(n, seed_start=seed_start,
@@ -118,9 +121,11 @@ def run_eval(n=50, seed_start=0, policies=None, router_path=None,
                "n_scenarios": n, "seed_start": seed_start,
                "n_incidents_per_scenario": n_incidents,
                "duration_min": duration_min,
+               "with_drones": with_drones,
                "policies": {}}
     for policy in policies or []:
-        runs = [run_scenario(router_path, sc, policy) for sc in scenarios]
+        runs = [run_scenario(router_path, sc, policy, with_drones=with_drones)
+                for sc in scenarios]
         results["policies"][policy.name] = {
             "aggregate": aggregate(runs),
             "runs": runs,
