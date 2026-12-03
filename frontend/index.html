@@ -4,64 +4,158 @@
 <meta charset="utf-8">
 <title>SITREP — San Antonio Emergency Operations Center</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="assets/spacelys-mark.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
+  /* House style: mission console — orbital blues/graphite, silver voice,
+     luminous cyan #57E6FF spent sparingly (STYLE.md, Look Law §15). */
+  :root {
+    --field: #0A1628; --panel: #0E223F; --graphite: #23272E; --hairline: #39404C;
+    --silver: #C7CEDA; --bright: #E9EDF4; --dim: #9fb0c0;
+    --cyan: #57E6FF; --deepcyan: #1FA8C9;
+  }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: #0f1720; color: #e6edf3; }
-  header { padding: 10px 16px; background: #16222e; border-bottom: 1px solid #2a3a4a; }
-  header h1 { margin: 0; font-size: 19px; letter-spacing: .5px; }
-  header h1 span { color: #58a6ff; }
-  header p { margin: 2px 0 0; font-size: 13px; color: #9fb0c0; }
+         background: radial-gradient(1200px 480px at 50% -10%, rgba(87,230,255,.06), transparent),
+                     var(--field);
+         color: var(--silver); }
+  header { display: flex; align-items: center; gap: 14px;
+           padding: 12px 16px; background: var(--panel);
+           border-bottom: 1px solid var(--graphite); }
+  header .brand-mark { height: 42px; width: 42px; flex: 0 0 auto; }
+  header .titles { flex: 1 1 auto; min-width: 0; }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: 2px; color: var(--bright);
+              text-transform: uppercase; font-weight: 700; }
+  header h1 span { color: var(--cyan); }
+  header p { margin: 2px 0 0; font-size: 13px; color: var(--dim); line-height: 1.45; }
+  header .tag { flex: 0 0 auto; font-size: 11px; letter-spacing: 2px; color: var(--dim);
+                text-transform: uppercase; text-align: right; line-height: 1.7; }
+  header .tag b { color: var(--cyan); font-weight: 600; }
   #layout { display: flex; gap: 10px; padding: 10px; align-items: stretch; }
   #map-col { flex: 1 1 62%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
-  #map { height: 62vh; min-height: 420px; border: 1px solid #2a3a4a; border-radius: 6px; }
-  #controls { background: #16222e; border: 1px solid #2a3a4a; border-radius: 6px;
-              padding: 8px 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  #controls button { background: #1f6feb; color: #fff; border: 0; border-radius: 5px;
-                     padding: 6px 14px; font-size: 14px; cursor: pointer; }
-  #controls button:hover { background: #388bfd; }
-  #controls select { background: #0f1720; color: #e6edf3; border: 1px solid #2a3a4a;
-                     border-radius: 5px; padding: 5px; }
-  #tick { flex: 1 1 160px; }
-  #clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 150px; }
+  #map { height: 62vh; min-height: 420px; border: 1px solid var(--graphite);
+         border-radius: 8px; background: var(--field); }
+  .leaflet-container { background: var(--field); font-family: inherit; }
+  .leaflet-tooltip { background: var(--panel); color: var(--silver);
+                     border: 1px solid var(--hairline); border-radius: 4px;
+                     box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 12px; }
+  .leaflet-tooltip::before { display: none; }
+  .leaflet-bar a { background: var(--panel); color: var(--silver);
+                   border-bottom: 1px solid var(--graphite); }
+  #controls { background: var(--panel); border: 1px solid var(--graphite);
+              border-radius: 8px; padding: 8px 10px; display: flex; gap: 10px;
+              align-items: center; flex-wrap: wrap; }
+  #controls button { background: var(--deepcyan); color: var(--field); border: 0;
+                     border-radius: 5px; padding: 7px 16px; font-size: 14px;
+                     font-weight: 700; letter-spacing: .4px; cursor: pointer; }
+  #controls button:hover { filter: brightness(1.15); }
+  #controls button:focus-visible, .inject-btn:focus-visible, #reset-branch:focus-visible,
+  #controls select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+  #controls select { background: var(--field); color: var(--silver);
+                     border: 1px solid var(--hairline); border-radius: 5px; padding: 6px; }
+  #controls label { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
+                    color: var(--dim); }
+  #tick { flex: 1 1 160px; accent-color: var(--cyan); }
+  #clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 150px;
+           color: var(--bright); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #status { font-size: 13px; color: var(--cyan); min-height: 18px; }
+  #status:empty { display: none; }
   #side { flex: 0 0 36%; min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: #16222e; border: 1px solid #2a3a4a; border-radius: 6px; padding: 10px 12px; }
-  .card h2 { margin: 0 0 6px; font-size: 14px; text-transform: uppercase;
-             letter-spacing: .6px; color: #9fb0c0; }
-  .card p, .card li { font-size: 13px; line-height: 1.45; }
-  #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; font-size: 13px; }
-  #metrics b { font-size: 17px; font-variant-numeric: tabular-nums; }
-  #cam-map { height: 220px; border: 1px solid #2a3a4a; border-radius: 4px; }
+  .card { background: var(--panel); border: 1px solid var(--graphite);
+          border-radius: 8px; padding: 10px 12px;
+          box-shadow: 0 8px 24px rgba(0,0,0,.30); }
+  .card h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase;
+             letter-spacing: 1.6px; color: var(--bright); font-weight: 700; }
+  .card h2::before { content: ""; display: inline-block; width: 6px; height: 6px;
+                     background: var(--cyan); margin-right: 7px; vertical-align: 1px; }
+  .card p, .card li { font-size: 13px; line-height: 1.5; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+              background: var(--cyan); margin-left: 6px; vertical-align: 1px;
+              animation: blink 1.2s steps(2, start) infinite; }
+  @keyframes blink { 50% { opacity: .15; } }
+  #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px;
+             color: var(--dim); letter-spacing: .4px; }
+  #metrics b { font-size: 19px; color: var(--bright);
+               font-variant-numeric: tabular-nums;
+               font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #metrics b.signal { color: var(--cyan); }
+  #metrics .foot { grid-column: 1 / -1; font-size: 12px; color: var(--dim);
+                   border-top: 1px solid var(--graphite); padding-top: 7px; line-height: 1.5; }
+  #metrics .foot b { font-size: 12px; color: var(--silver); font-family: inherit; }
+  #metrics .foot .delta { color: var(--cyan); }
+  .inject-btn { display: block; width: 100%; text-align: left; margin: 0 0 8px;
+                background: transparent; color: var(--silver);
+                border: 1px solid var(--hairline); border-radius: 6px;
+                padding: 9px 11px; font-size: 13px; cursor: pointer; line-height: 1.35; }
+  .inject-btn small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+  .inject-btn:hover { border-color: var(--cyan); color: var(--bright); }
+  .inject-btn.active { border-color: var(--cyan); color: var(--cyan);
+                       background: rgba(87,230,255,.07); }
+  .inject-btn:disabled { opacity: .45; cursor: wait; }
+  #reset-branch { display: none; width: 100%; background: var(--graphite);
+                  color: var(--silver); border: 1px solid var(--hairline);
+                  border-radius: 6px; padding: 8px 11px; font-size: 13px; cursor: pointer; }
+  #reset-branch:hover { border-color: var(--cyan); color: var(--bright); }
+  #feed { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto;
+          font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          font-size: 12px; line-height: 1.6; }
+  #feed li { padding: 2px 0 2px 8px; border-left: 2px solid transparent;
+             color: var(--silver); white-space: nowrap; overflow: hidden;
+             text-overflow: ellipsis; }
+  #feed li .ft { color: var(--dim); margin-right: 6px; }
+  #feed li.alert { border-left-color: var(--cyan); color: var(--bright); font-weight: 600; }
+  #feed li.empty { color: var(--dim); border-left-color: transparent; font-family: inherit; }
+  #cam-wrap { position: relative; }
+  #cam-map { height: 220px; border: 1px solid var(--graphite); border-radius: 4px; }
+  #cam-wrap::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                     border-radius: 4px;
+                     background: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px,
+                                                            transparent 1px 3px); }
   #cam-readout { font-size: 13px; margin-top: 6px; line-height: 1.5; }
-  #cam-readout .sim-label { color: #f0b429; font-weight: 700; }
+  #cam-readout .sim-label { color: var(--cyan); font-weight: 700; letter-spacing: .6px; }
+  #cam-live { display: none; font-size: 11px; letter-spacing: 2px; color: var(--cyan);
+              font-weight: 700; }
+  #cam-live.on { display: inline; }
   #incidents { max-height: 220px; overflow-y: auto; }
   #incidents table { width: 100%; border-collapse: collapse; font-size: 12px; }
   #incidents th, #incidents td { text-align: left; padding: 3px 4px;
-                                 border-bottom: 1px solid #22303d; }
-  #incidents th { color: #9fb0c0; }
-  #city-cams a { color: #58a6ff; }
-  #city-cams .demo-label { color: #f0b429; font-weight: 700; }
+                                 border-bottom: 1px solid var(--graphite); }
+  #incidents th { color: var(--dim); letter-spacing: .6px; text-transform: uppercase;
+                  font-size: 11px; }
+  #incidents td { font-variant-numeric: tabular-nums; }
+  #city-cams a { color: var(--cyan); }
+  #city-cams .demo-label { color: var(--cyan); font-weight: 700; letter-spacing: .6px; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff;
          display: inline-block; text-align: center; line-height: 12px;
-         font-size: 10px; font-weight: 700; color: #fff; }
+         font-size: 10px; font-weight: 700; color: #fff; position: relative; }
+  .dot.pulse::after { content: ""; position: absolute; inset: -6px; border-radius: 50%;
+                      border: 2px solid currentColor; opacity: .7;
+                      animation: ping 2s ease-out infinite; }
+  @keyframes ping { 0% { transform: scale(.6); opacity: .8; }
+                    100% { transform: scale(1.9); opacity: 0; } }
+  .dot.done { opacity: .45; }
   .unit-dot { width: 18px; height: 18px; border-radius: 4px; border: 2px solid #fff;
               display: inline-block; text-align: center; line-height: 14px;
               font-size: 11px; font-weight: 700; color: #fff; }
-  #status { font-size: 13px; color: #f0b429; }
   @media (max-width: 900px) {
     #layout { flex-direction: column; }
     #side { flex-basis: auto; }
+    header .tag { display: none; }
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>SITREP <span>// San Antonio Emergency Operations Center</span></h1>
-  <p>Live multi-agent coordination on a real San Antonio road network. Scenarios seeded
-  from real SAPD Calls for Service data. Response time = first <b>ground</b> unit on
-  scene; drones are eyes only. Toggle the policy to compare the coordinated agent team
-  against the greedy baseline on the same scenario.</p>
+  <img class="brand-mark" src="assets/spacelys-mark.png" alt="Spacelys">
+  <div class="titles">
+    <h1>SITREP <span>// San Antonio Emergency Operations Center</span></h1>
+    <p>Live multi-agent coordination on a real San Antonio road network. Scenarios seeded
+    from real SAPD Calls for Service data. Response time = first <b>ground</b> unit on
+    scene; drones are eyes only. Toggle the policy to compare the coordinated agent team
+    against the greedy baseline on the same scenario — or inject an event and watch the
+    EOC replan.</p>
+  </div>
+  <div class="tag">Spacelys<br><b>Seed 0 · 6 incidents</b><br>Downtown San Antonio</div>
 </header>
 
 <div id="layout">
@@ -90,13 +184,33 @@
 
   <div id="side">
     <div class="card">
-      <h2>Measured outcome — this scenario</h2>
+      <h2>EOC board — live telemetry<span id="board-live" class="live-dot" style="display:none"></span></h2>
       <div id="metrics"><p>Loading replay…</p></div>
     </div>
 
     <div class="card">
-      <h2>Drone camera</h2>
-      <div id="cam-map"></div>
+      <h2>Inject event</h2>
+      <p style="margin:0 0 8px;color:var(--dim)">Each button switches playback to a
+      pre-computed branch of this same run, with the event injected through the sim
+      event bus at T+5:00. The orchestrator replans from there — watch the board
+      and the map.</p>
+      <button class="inject-btn" data-event="bridge">Bridge out — N New Braunfels Ave
+        <small>Closes the river crossing; later dispatches route around it.</small></button>
+      <button class="inject-btn" data-event="casualties">New casualties — worst active incident
+        <small>Needs grow by one medic; the EOC tops the response up.</small></button>
+      <button class="inject-btn" data-event="weather">Weather change — heavy rain
+        <small>All travel 40% slower from here on.</small></button>
+      <button id="reset-branch">Reset to base replay</button>
+    </div>
+
+    <div class="card">
+      <h2>Event feed</h2>
+      <ul id="feed"><li class="empty">No events yet.</li></ul>
+    </div>
+
+    <div class="card">
+      <h2>Drone camera <span id="cam-live">● LIVE</span></h2>
+      <div id="cam-wrap"><div id="cam-map"></div></div>
       <div id="cam-readout">No drone airborne.</div>
       <p><span class="sim-label">SIMULATED DRONE CAMERA</span> — synthetic top-down
       aerial view of the active drone's target area. Not a live feed.</p>
@@ -131,8 +245,12 @@
 <script>
 const CENTER = [29.43, -98.49];
 const map = L.map("map").setView(CENTER, 14);
+// OSM standard tiles: CARTO dark_all now requires an API key (watermarked
+// "API KEY REQUIRED" across the map as of Dec 2026), so the dark tiles are
+// unusable without an account. OSM standard stays fully readable inside
+// the dark console frame and needs no key.
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+  { maxZoom: 19, attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" }).addTo(map);
 
 const camMap = L.map("cam-map", { zoomControl: false, attributionControl: false })
   .setView(CENTER, 15);
@@ -142,18 +260,25 @@ L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/
 const SEV_COLOR = { 1: "#e5484d", 2: "#f76b15", 3: "#f5d90a" };
 const incMarkers = new Map(), unitMarkers = new Map(), camMarkers = new Map();
 let doc = null, tickIdx = 0, playing = false, timer = null;
+let prevSnap = null, curSnap = null, blendT0 = 0, smoothBlend = false;
+let branch = null, bridgeLine = null, loading = false;
+const baseMetrics = {};   // policy -> final metrics of the base replay
+const ALERT_KINDS = new Set(["event", "roads_closed", "weather", "casualties_updated", "no_route"]);
 
 function fmtT(s) {
   const m = Math.floor(s / 60), sec = Math.floor(s % 60);
   return m + ":" + String(sec).padStart(2, "0");
 }
 function fmtResp(s) { return s === null || s === undefined ? "—" : Math.round(s) + "s"; }
+function lerp(a, b, k) { return a + (b - a) * k; }
 
 function incIcon(inc) {
   const color = SEV_COLOR[inc.severity] || "#888";
   const ring = inc.surveyed ? "box-shadow:0 0 0 3px #3fb950;" : "";
+  const cls = inc.status === "cleared" ? "dot done"
+            : (inc.status === "open" || inc.status === "responding") ? "dot pulse" : "dot";
   return L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8],
-    html: `<span class="dot" style="background:${color};${ring}"></span>` });
+    html: `<span class="${cls}" style="background:${color};color:${color};${ring}"></span>` });
 }
 function unitIcon(u) {
   if (u.kind === "drone") {
@@ -168,15 +293,95 @@ function unitIcon(u) {
     html: `<span class="unit-dot" style="background:${col}">${letter}</span>` });
 }
 
+// Animated number: tween the displayed value toward the target.
+function tweenNum(el, target, fmt) {
+  if (target === null || target === undefined) { el.textContent = "—"; el.dataset.v = ""; return; }
+  const from = el.dataset.v === "" || el.dataset.v === undefined ? target : parseFloat(el.dataset.v);
+  el.dataset.v = String(target);
+  if (el._tween) cancelAnimationFrame(el._tween);
+  const t0 = performance.now(), dur = 220;
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur);
+    el.textContent = fmt(from + (target - from) * k);
+    if (k < 1) el._tween = requestAnimationFrame(step);
+  };
+  el._tween = requestAnimationFrame(step);
+}
+
+function liveMetrics(snap) {
+  const incs = snap.incidents;
+  const resp = incs.filter(i => i.response_s !== null && i.response_s !== undefined);
+  const mean = resp.length ? resp.reduce((a, i) => a + i.response_s, 0) / resp.length : null;
+  const cov = lim => incs.length ? resp.filter(i => i.response_s <= lim).length / incs.length : null;
+  return {
+    responded: resp.length, total: incs.length, mean,
+    cov300: cov(300), cov480: cov(480),
+    surveyed: incs.filter(i => i.surveyed).length,
+    airborne: snap.units.filter(u => u.kind === "drone" &&
+      (u.status === "enroute" || u.status === "on_scene")).length,
+  };
+}
+
+function renderMetrics() {
+  if (!doc || !curSnap) return;
+  const m = liveMetrics(curSnap);
+  const f = doc.metrics;
+  const pct = x => (x === null || x === undefined) ? "—" : Math.round(x * 1000) / 10 + "%";
+  const box = document.getElementById("metrics");
+  if (!box.dataset.built) {
+    box.dataset.built = "1";
+    box.innerHTML =
+      `<div>Mean response · so far<br><b class="signal" id="m-mean">—</b></div>` +
+      `<div>Responded<br><b id="m-resp">—</b></div>` +
+      `<div>Coverage ≤ 300s · so far<br><b id="m-c300">—</b></div>` +
+      `<div>Coverage ≤ 480s · so far<br><b id="m-c480">—</b></div>` +
+      `<div>Incidents surveyed<br><b id="m-surv">—</b></div>` +
+      `<div>Drones airborne<br><b id="m-air">—</b></div>` +
+      `<div class="foot" id="m-foot"></div>`;
+  }
+  tweenNum(document.getElementById("m-mean"), m.mean, v => Math.round(v) + "s");
+  tweenNum(document.getElementById("m-resp"), m.responded, v => Math.round(v) + " / " + m.total);
+  tweenNum(document.getElementById("m-c300"), m.cov300, v => Math.round(v * 1000) / 10 + "%");
+  tweenNum(document.getElementById("m-c480"), m.cov480, v => Math.round(v * 1000) / 10 + "%");
+  tweenNum(document.getElementById("m-surv"), m.surveyed, v => String(Math.round(v)));
+  tweenNum(document.getElementById("m-air"), m.airborne, v => String(Math.round(v)));
+  const foot = document.getElementById("m-foot");
+  let html = `Final measured outcome — mean <b>${fmtResp(f.mean_response_s)}</b> · ` +
+    `coverage ≤300s <b>${pct(f.coverage_300s)}</b> · ${f.responded}/${f.responded + f.uncovered} responded · ${doc.policy}`;
+  const base = baseMetrics[document.getElementById("policy").value];
+  if (branch && base) {
+    const dMean = f.mean_response_s - base.mean_response_s;
+    const dCov = (f.coverage_300s - base.coverage_300s) * 100;
+    const sign = x => (x > 0 ? "+" : "") + (Math.round(x * 10) / 10);
+    html += `<br><span class="delta">Branch vs base replay — mean ${sign(dMean)}s · ` +
+      `coverage ≤300s ${sign(dCov)}pp</span>`;
+  }
+  foot.innerHTML = html;
+  document.getElementById("board-live").style.display = playing ? "" : "none";
+}
+
+function renderFeed() {
+  if (!doc || !curSnap) return;
+  const feed = document.getElementById("feed");
+  const items = (doc.events || []).filter(e => e.t <= curSnap.t).slice(-50);
+  if (!items.length) { feed.innerHTML = `<li class="empty">No events yet.</li>`; return; }
+  feed.innerHTML = items.map(e =>
+    `<li class="${ALERT_KINDS.has(e.kind) ? "alert" : ""}"><span class="ft">${fmtT(e.t)}</span>${e.text}</li>`
+  ).join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
 function render(i) {
   if (!doc) return;
   tickIdx = Math.max(0, Math.min(i, doc.ticks.length - 1));
-  const snap = doc.ticks[tickIdx];
+  prevSnap = curSnap;
+  curSnap = doc.ticks[tickIdx];
+  blendT0 = performance.now();
+  const snap = curSnap;
   document.getElementById("tick").value = tickIdx;
   document.getElementById("clock").textContent =
     "t = " + fmtT(snap.t) + "  ·  tick " + (tickIdx + 1) + "/" + doc.ticks.length;
 
-  // Incidents
   const seenInc = new Set();
   for (const inc of snap.incidents) {
     seenInc.add(inc.id);
@@ -187,30 +392,25 @@ function render(i) {
     mk.bindTooltip(`${inc.id} · ${inc.category} · sev ${inc.severity} · ${inc.status}` +
       (inc.surveyed ? ` · surveyed by ${inc.surveyed_by}` : ""));
   }
-  // Units
-  const seenUnit = new Set();
   for (const u of snap.units) {
-    seenUnit.add(u.id);
     let mk = unitMarkers.get(u.id);
     if (!mk) { mk = L.marker([u.lat, u.lon]).addTo(map); unitMarkers.set(u.id, mk); }
-    mk.setLatLng([u.lat, u.lon]);
     mk.setIcon(unitIcon(u));
     mk.bindTooltip(`${u.id} · ${u.kind} · ${u.status}` +
       (u.incident_id ? ` → ${u.incident_id}` : "") +
       (u.battery_s !== null && u.battery_s !== undefined
         ? ` · battery ${Math.round(u.battery_s / 15)}%` : ""));
   }
-  // Incident table
   document.getElementById("inc-body").innerHTML = snap.incidents.map(inc =>
     `<tr><td>${inc.id}</td><td>${inc.category}</td><td>${inc.severity}</td>` +
     `<td>${inc.status}</td><td>${fmtResp(inc.response_s)}</td>` +
     `<td>${inc.surveyed ? "✓ " + inc.surveyed_by : "—"}</td></tr>`).join("") ||
     `<tr><td colspan="6">No incidents yet.</td></tr>`;
 
-  // Drone camera: first airborne/on-scene drone, else none.
   const drone = snap.units.find(u => u.kind === "drone" &&
     (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
   const readout = document.getElementById("cam-readout");
+  document.getElementById("cam-live").classList.toggle("on", !!drone);
   camMarkers.forEach(m => camMap.removeLayer(m));
   camMarkers.clear();
   if (drone) {
@@ -234,65 +434,131 @@ function render(i) {
     }
     const batt = drone.battery_s !== null && drone.battery_s !== undefined
       ? Math.round(drone.battery_s / 15) + "%" : "—";
-    readout.innerHTML = `<b>${drone.id}</b> · ${drone.status} · battery ${batt}` +
+    readout.innerHTML = `<b>${drone.id}</b> · ${drone.status} · battery ${batt} · T+${fmtT(snap.t)}` +
       (target ? ` · over <b>${target.id}</b> (${target.category}, sev ${target.severity})` +
         (target.surveyed ? ` · <b>survey complete</b> (${target.surveyed_by})` : " · surveying…") : "");
   } else {
     readout.textContent = "No drone airborne.";
   }
+  renderMetrics();
+  renderFeed();
 }
 
-function renderMetrics() {
-  if (!doc) return;
-  const m = doc.metrics;
-  const pct = x => (x === null || x === undefined) ? "—" : Math.round(x * 1000) / 10 + "%";
-  const sec = x => (x === null || x === undefined) ? "—" : Math.round(x) + "s";
-  document.getElementById("metrics").innerHTML =
-    `<div>Mean response<br><b>${sec(m.mean_response_s)}</b></div>` +
-    `<div>Median run mean<br><b>${sec(m.median_run_mean_s)}</b></div>` +
-    `<div>Coverage ≤ 300s<br><b>${pct(m.coverage_300s)}</b></div>` +
-    `<div>Coverage ≤ 480s<br><b>${pct(m.coverage_480s)}</b></div>` +
-    `<div>Responded<br><b>${m.responded} / ${m.responded + m.uncovered}</b></div>` +
-    `<div>Incidents surveyed<br><b>${m.surveyed}</b></div>` +
-    `<div>Drone dispatches<br><b>${m.drone_dispatches}</b></div>` +
-    `<div>Policy<br><b>${doc.policy}</b></div>`;
+// Smooth unit movement: interpolate marker positions between the last two
+// snapshots while playing (small steps only — at 16x the jump is the data).
+function animatePositions(now) {
+  if (doc && curSnap) {
+    const k = (playing && smoothBlend && prevSnap)
+      ? Math.min(1, (now - blendT0) / 250) : 1;
+    const prevById = new Map((prevSnap ? prevSnap.units : []).map(u => [u.id, u]));
+    for (const u of curSnap.units) {
+      const mk = unitMarkers.get(u.id);
+      if (!mk) continue;
+      const p = prevById.get(u.id);
+      if (p && k < 1) mk.setLatLng([lerp(p.lat, u.lat, k), lerp(p.lon, u.lon, k)]);
+      else mk.setLatLng([u.lat, u.lon]);
+    }
+  }
+  requestAnimationFrame(animatePositions);
+}
+requestAnimationFrame(animatePositions);
+
+function showBridgeLine() {
+  if (bridgeLine) { map.removeLayer(bridgeLine); bridgeLine = null; }
+  const inj = (doc && doc.injected || []).find(x => x.kind === "bridge");
+  if (inj && inj.bridge_polyline && inj.bridge_polyline.length) {
+    bridgeLine = L.polyline(inj.bridge_polyline,
+      { color: "#e5484d", weight: 4, dashArray: "7 7", opacity: 0.9 }).addTo(map);
+    bridgeLine.bindTooltip("BRIDGE OUT — N New Braunfels Ave", { permanent: false });
+  }
 }
 
-async function loadReplay(policy) {
+function updateBranchUI() {
+  document.querySelectorAll(".inject-btn").forEach(b => {
+    b.classList.toggle("active", branch !== null && b.dataset.event === branch);
+    b.disabled = loading;
+  });
+  document.getElementById("reset-branch").style.display = branch ? "" : "none";
   const status = document.getElementById("status");
-  status.textContent = "Loading replay…";
+  if (branch && doc && doc.injected.length) {
+    const inj = doc.injected[0];
+    status.textContent = `◉ EVENT INJECTED — ${inj.label} · ${inj.detail} · at T+${fmtT(inj.t)}`;
+  } else if (!loading) {
+    status.textContent = "";
+  }
+}
+
+async function loadReplay(policy, branchName) {
+  loading = true;
+  updateBranchUI();
+  const status = document.getElementById("status");
+  if (!branchName) status.textContent = "Loading replay…";
   try {
-    const res = await fetch(`replay-seed0-${policy}.json`);
+    const file = `replay-seed0-${policy}${branchName ? "-" + branchName : ""}.json`;
+    const res = await fetch(file);
     if (!res.ok) throw new Error("HTTP " + res.status);
     doc = await res.json();
   } catch (e) {
     status.textContent = "Replay data not found yet — generate it with: " +
       "python -m src.replay --seed 0 --policy agents --out frontend/replay-seed0-agents.json " +
       "(and --policy baseline for the baseline file).";
-    return;
+    loading = false;
+    updateBranchUI();
+    return false;
   }
-  status.textContent = "";
+  if (!branchName) baseMetrics[policy] = doc.metrics;
+  if (branchName && !baseMetrics[policy]) {
+    try {
+      const res = await fetch(`replay-seed0-${policy}.json`);
+      if (res.ok) baseMetrics[policy] = (await res.json()).metrics;
+    } catch (e) { /* delta simply stays hidden */ }
+  }
   document.getElementById("tick").max = doc.ticks.length - 1;
-  // Clear old markers; the new replay may differ.
   incMarkers.forEach(m => map.removeLayer(m)); incMarkers.clear();
   unitMarkers.forEach(m => map.removeLayer(m)); unitMarkers.clear();
   tickIdx = 0;
-  renderMetrics();
+  prevSnap = null; curSnap = null;
+  showBridgeLine();
   render(0);
+  loading = false;
+  updateBranchUI();
+  return true;
 }
 
 function setPlaying(on) {
   playing = on;
   document.getElementById("play").textContent = on ? "⏸ Pause" : "▶ Play";
+  document.getElementById("board-live").style.display = on ? "" : "none";
   clearInterval(timer);
   if (on) {
     timer = setInterval(() => {
       const step = parseInt(document.getElementById("speed").value, 10) / 4;
-      const next = tickIdx + Math.max(1, Math.round(step));
+      const adv = Math.max(1, Math.round(step));
+      smoothBlend = adv <= 4;
+      const next = tickIdx + adv;
       if (next >= doc.ticks.length - 1) { render(doc.ticks.length - 1); setPlaying(false); }
       else render(next);
     }, 250);
   }
+}
+
+async function inject(kind) {
+  if (!doc || loading) return;
+  const btn = document.querySelector(`.inject-btn[data-event="${kind}"]`);
+  const label = btn ? btn.textContent.trim().split("\n")[0] : kind;
+  branch = kind;
+  loading = true;
+  updateBranchUI();
+  document.getElementById("status").textContent = `Injecting ${label}…`;
+  const policy = document.getElementById("policy").value;
+  const ok = await loadReplay(policy, kind);
+  if (!ok) { branch = null; updateBranchUI(); return; }
+  // Seek to the injection tick: ticks[i].t = (i+1)*5, so tick 60 -> index 59.
+  const inj = (doc.injected || []).find(x => x.kind === kind);
+  const idx = inj ? Math.max(0, inj.tick - 1) : 59;
+  setPlaying(false);
+  render(idx);
+  setPlaying(true);
 }
 
 document.getElementById("play").addEventListener("click", () => {
@@ -305,13 +571,28 @@ document.getElementById("tick").addEventListener("input", e => {
 });
 document.getElementById("policy").addEventListener("change", e => {
   setPlaying(false);
-  loadReplay(e.target.value);
+  loadReplay(e.target.value, branch);
 });
 document.getElementById("speed").addEventListener("change", () => {
   if (playing) setPlaying(true);
 });
+document.querySelectorAll(".inject-btn").forEach(b =>
+  b.addEventListener("click", () => inject(b.dataset.event)));
+document.getElementById("reset-branch").addEventListener("click", async () => {
+  if (loading) return;
+  branch = null;
+  setPlaying(false);
+  await loadReplay(document.getElementById("policy").value, null);
+});
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && doc &&
+      !/INPUT|SELECT|BUTTON|TEXTAREA/.test(document.activeElement.tagName)) {
+    e.preventDefault();
+    setPlaying(!playing);
+  }
+});
 
-loadReplay("agents");
+loadReplay("agents", null);
 </script>
 </body>
 </html>

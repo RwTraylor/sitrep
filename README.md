@@ -107,6 +107,60 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   (3) `recall` only reopened an incident when its assigned list was
   empty — it now reopens when no *ground* unit remains.
 
+## Day 3 status (Dec 3, 2026) — event injection + deployment live + polish
+
+- **Event injection** (`src/replay.py`: `branch_events()` + CLI
+  `--event {bridge,casualties,weather}` / `--inject-tick`): each branch
+  is a real sim run with the event injected through `world.inject()` at
+  tick 60 (T+5:00) — bridge closes the N New Braunfels Ave river
+  crossing (10 directed edges), casualties grows the worst active
+  incident's needs by one medic (+300 s on scene), weather sets
+  speed_factor 0.6 (heavy rain). Six branch replays generated
+  (agents/baseline × 3 events) alongside the two base replays.
+- **Version-bump fix** (`src/sim.py::_apply_event`): road_closure,
+  weather, and casualties now bump `world.version`, so the orchestrator
+  re-runs `policy.decide()` on the next tick. Without it the replan
+  after an injection was invisible. (One-tick decide lag by design:
+  the retask shows in the snapshot after the injection tick.)
+- **Branch results, agents, seed 0** (base mean 158.3s, coverage
+  100% ≤300s): bridge mean **165.0s (+6.7)**, coverage **83.3%**,
+  INC-0005 first response 300s → 340s (MED-04's route blocked;
+  coordinator re-matches to MED-06/ENG-06); casualties mean **156.7s**,
+  MED-01 retasked to INC-0001 at tick 60 (ETA 146.3s); weather mean
+  **252.5s (+94.2)**, coverage 83.3%. Baseline is unchanged by
+  bridge/casualties (it never retriages — honest contrast) and slows
+  to 280.0s in weather. Bridge choice verified empirically: the East
+  Commerce St crossing was tried first and rejected (no post-injection
+  dispatch uses it); the New Braunfels crossing is the one the tick-235
+  dispatch actually uses.
+- **Frontend** (`frontend/index.html`): Inject Event card (3 buttons +
+  reset to base; each button switches playback to the pre-computed
+  branch, seeks to the injection tick, and resumes playing), event-feed
+  panel from the replay's `events` array, red dashed bridge polyline
+  on the map, branch-vs-base delta in the EOC board, policy toggle
+  keeps the current branch. **Look + feel pass** (Ricket: "Looks very
+  plain"): dark mission-console styling per `STYLE.md` (orbital
+  blues/graphite, #57E6FF sparingly), Spacelys v1 mark in the header
+  (`frontend/assets/spacelys-mark.png`, never redrawn), live-ticking
+  EOC telemetry with animated number transitions, smoothly
+  interpolated unit movement, pulsing incident markers, drone camera
+  with LIVE badge. Map tiles are OSM standard — CARTO dark_all now
+  requires an API key (watermarked "API KEY REQUIRED" without one),
+  so the dark tiles are unusable without an account; the map stays
+  fully readable inside the dark console frame.
+- **Deployment**: public repo https://github.com/RwTraylor/sitrep,
+  GitHub Pages on master root, live at
+  https://rwtraylor.github.io/sitrep/frontend/ — frontend loads its
+  replay JSONs relatively, no build step. `frontend/.nojekyll` set;
+  setup steps in `frontend/DEPLOY.md`.
+- **Tests: 91 passing** (72 + 19 new in `tests/test_events.py`:
+  version bumps, branch determinism, prefix equality, doc contract,
+  bridge connectivity, branch metrics, retask visibility, committed
+  files match a fresh run). Footgun found by the tests: `record()`
+  with a shared Router leaks a bridge closure into later runs — the
+  fixture uses a fresh Router per run; the CLI is one run per process
+  and unaffected.
+
 ## Drones
 
 **Stated assumptions (all in `src/sim.py`).** Flight speed 15 m/s

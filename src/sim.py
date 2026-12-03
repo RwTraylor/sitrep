@@ -154,15 +154,22 @@ class World:
             for (u, v) in event.payload["edges"]:
                 self.router.close_edge(u, v)
             self.log.append((self.tick, "roads_closed", len(event.payload["edges"])))
+            # Routing changed: ETAs are stale, so the policy must re-decide
+            # on the next tick (new dispatches route around the closure).
+            self.version += 1
         elif event.kind == "weather":
             self.speed_factor = float(event.payload["speed_factor"])
             self.log.append((self.tick, "weather", self.speed_factor))
+            # Travel times changed: the policy must re-decide on the next tick.
+            self.version += 1
         elif event.kind == "casualties":
             inc = self.incidents.get(event.payload["incident_id"])
             if inc is not None:
                 inc.units_needed = list(event.payload["units_needed"])
                 inc.on_scene_s = int(event.payload.get("on_scene_s", inc.on_scene_s))
                 self.log.append((self.tick, "casualties_updated", inc.id))
+                # Needs grew: the medic must re-triage on the next tick.
+                self.version += 1
 
     # -- incidents / dispatch ------------------------------------------
     def add_incident(self, category, lat, lon, sapd_problem, hour,
