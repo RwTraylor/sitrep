@@ -161,6 +161,51 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   fixture uses a fresh Router per run; the CLI is one run per process
   and unaffected.
 
+## Day 4 status (Dec 4, 2026) — full eval re-run, failure drills, 241 tests
+
+- **Base 50-seed re-run: thesis reproduced exactly.** Day 3's sim
+  changes did not move the numbers — baseline **206.9s** mean (median
+  208.8, p95 465, coverage 79.0% ≤300s / 98.0% ≤480s, 294/300) vs
+  agents **197.2s** (median 201.0, p95 460, coverage 81.7% / 98.0%,
+  294/300). **4.7% faster, +2.7 pp ≤300s, +0.0 pp ≤480s**, per-seed
+  better 19 / tied 31 / worse 0. Drones: 264 baseline / 266 agents
+  dispatches, 259 / 261 surveys, 0 low-battery RTBs. The 5-seed 8.1%
+  figure stays retired. (`evals/day4-50.json`)
+- **Failure drills** (`src/drills.py`, `run_eval.py --drill`): three
+  bounded degraded-condition evals, 50 seeds each, both policies.
+  **Station-closed** (SAFD Station 3 shut the whole run, 14 units):
+  baseline 225.8s / agents 214.1s — **5.2% faster, +3.7 pp ≤300s**,
+  23/27/0; the edge *grows* when the fleet is thinner, and the tail
+  blows out (p95 465 → 620 baseline, 595 agents). **No-drones** (both
+  drones grounded): **0.0%, 0.0 pp, 0/50/0 — byte-identical outcomes
+  on all 50 seeds.** The whole measured edge flows through the drone
+  survey loop; without surveys there is nothing for the coordinator to
+  act on (and the greedy baseline's own numbers are identical with or
+  without drones, since it never acts on surveys). **Bridge-out** (N
+  New Braunfels Ave crossing closed at tick 60 in every scenario, same
+  10 edges as Day 3): baseline 209.0s / agents 200.1s — **4.3% faster,
+  +2.3 pp ≤300s**, 19/31/0; one incident strands under both policies
+  (293/300 responded). **Per-seed worse = 0 in all four evals** (200
+  paired comparisons); coverage ≤480s is +0.0 pp everywhere — the edge
+  lives in the ≤300s band. Drones across all four evals: 1,591
+  dispatches, 1,562 surveys, **0 low-battery RTBs**.
+- **Tests: 241 passing** (91 → 241, +150, 0 skipped, no placeholders):
+  new `tests/test_drills.py` (15), `tests/test_frontend.py` (41,
+  replay-JSON schema + snapshot contracts), `tests/test_scenarios.py`
+  (11), plus harness (+19), sim (+24), routing (+12), replay (+16),
+  agents (+10). Four first-run failures were all test/docstring bugs,
+  not sim bugs — including a wrong "ENG-03 belongs to Station 3"
+  assumption (unit IDs are positional in STATIONS order; Station 3's
+  units are ENG-02/MED-02) and a coverage fixture that implied 4.5 of
+  6 incidents. `per_seed_comparison`'s None cases were also fixed
+  while writing the tests (baseline-None + agents-value is agents
+  better, not worse).
+- **Process note:** a runtime restart mid-morning killed the first
+  attempt at all four evals plus the suite (no outputs survived);
+  everything was git-tracked, so the venv was rebuilt and all four
+  evals re-run with logs in `evals/*.log`. Full detail in
+  `hidden_files/day4-2026-12-04.md` (goal workspace, not in this repo).
+
 ## Drones
 
 **Stated assumptions (all in `src/sim.py`).** Flight speed 15 m/s

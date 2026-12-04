@@ -142,3 +142,102 @@ def test_build_graph_skips_non_drivable():
                     {"id": 2, "nodes": [1, 2], "tags": {"highway": "residential"}}]}
     g, _ = build_graph(osm)
     assert g.number_of_edges() == 2  # only the residential way, both directions
+
+
+# --- Day 4 additions: stats, closures, cache, speed table, graph build ---
+
+from src.routing import _speed_mps
+
+
+def test_stats_match_osm_file_counts(router):
+    osm = load_osm(DATA)
+    s = router.stats()
+    assert s["nodes"] == len(osm["nodes"])
+    assert s["edges"] > 20000
+    assert s["closed_edges"] == 0
+    assert s["closed_nodes"] == 0
+
+
+def test_close_unknown_edge_is_harmless():
+    fresh = Router(DATA)
+    fresh.close_edge(1, 2)  # nodes exist; the pair need not be an edge
+    assert fresh.stats()["closed_edges"] == 1
+    fresh.reopen_all()
+    assert fresh.stats()["closed_edges"] == 0
+
+
+def test_reopen_all_clears_closures():
+    fresh = Router(DATA)
+    fresh.close_edge(1, 2)
+    fresh.close_edge(3, 4)
+    fresh.close_node(5)
+    assert fresh.stats()["closed_edges"] == 2
+    assert fresh.stats()["closed_nodes"] == 1
+    fresh.reopen_all()
+    assert fresh.stats()["closed_edges"] == 0
+    assert fresh.stats()["closed_nodes"] == 0
+
+
+def test_route_same_point_returns_zero_seconds(router):
+    r = router.route(*ALAMO, *ALAMO)
+    assert r["seconds"] == 0.0
+    assert r["metres"] == 0.0
+    assert len(r["nodes"]) == 1
+
+
+def test_travel_seconds_equals_route_seconds(router):
+    r = router.route(*ALAMO, *TOWER)
+    assert router.travel_seconds(*ALAMO, *TOWER) == r["seconds"]
+
+
+def test_travel_seconds_cached_missing_destination_is_none(router):
+    assert router.travel_seconds_cached({}, None, *TOWER) is None
+
+
+def test_index_nearest_exact_node_is_zero(router):
+    nid, (lat, lon) = next(iter(router.nodes.items()))
+    found, dist = router.index.nearest(lat, lon)
+    assert found == nid
+    assert dist == 0.0
+
+
+def test_load_osm_missing_file_raises():
+    with pytest.raises(FileNotFoundError):
+        load_osm("/nonexistent/osm.json")
+    with pytest.raises(FileNotFoundError):
+        Router("/nonexistent/osm.json")
+
+
+def test_distances_from_memoized():
+    fresh = Router(DATA)
+    src1, lengths1 = fresh.distances_from(*ALAMO)
+    src2, lengths2 = fresh.distances_from(*ALAMO)
+    assert src1 == src2
+    assert lengths1 is lengths2  # same cached dict object
+    assert lengths1  # non-empty: downtown is connected
+
+
+def test_closure_invalidates_distance_cache():
+    fresh = Router(DATA)
+    _, lengths1 = fresh.distances_from(*ALAMO)
+    fresh.close_edge(1, 2)
+    _, lengths2 = fresh.distances_from(*ALAMO)
+    assert lengths1 is not lengths2
+
+
+def test_speed_table_defaults():
+    assert _speed_mps("motorway") == pytest.approx(55 * 0.44704)
+    assert _speed_mps("residential") == pytest.approx(25 * 0.44704)
+    assert _speed_mps("not-a-highway") == pytest.approx(25 * 0.44704)
+
+
+def test_build_graph_skips_private_access():
+    osm = {"nodes": {"1": (29.42, -98.48), "2": (29.43, -98.49)},
+           "ways": [{"id": 1, "nodes": [1, 2],
+                     "tags": {"highway": "residential",
+                              "access": "private"}}]}
+    g, _ = build_graph(osm)
+    assert g.number_of_edges() == 0
+    osm["ways"][0]["tags"] = {"highway": "residential"}
+    g, _ = build_graph(osm)
+    assert g.number_of_edges() == 2  # both directions, not one-way

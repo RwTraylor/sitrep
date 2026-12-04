@@ -202,3 +202,293 @@ def test_dispatch_fails_cleanly_when_no_route(router):
         assert any(e[1] == "no_route" for e in w.log)
     finally:
         router.reopen_all()
+
+
+# --- Day 4 additions: world state, movement, recall, release, metrics ---
+
+from conftest import step_until
+
+from src.geo import haversine_m
+from src.sim import (
+    DRONE_BATTERY_S, INCIDENT_OPEN, INCIDENT_RESPONDING, UNIT_ENROUTE,
+    UNIT_IDLE, UNIT_ON_SCENE, UNIT_RETURNING,
+)
+
+
+def test_world_initial_state(world):
+    assert world.phase == "monitoring"
+    assert world.version == 0
+    assert world.speed_factor == 1.0
+    assert world.tick == 0
+    assert world.incidents == {}
+    assert len(world.units) == 16
+    assert world.drone_dispatches == 0
+    assert world.drone_rtb == 0
+    assert world.surveys_completed == 0
+
+
+def test_add_incident_ids_increment_and_created_s(world):
+    a = world.add_incident("medical", 29.4257, -98.4861, "Shooting", 21,
+                           ["medic"], 600, 1, tick=10)
+    b = world.add_incident("crash", 29.4257, -98.4861, "Crash", 21,
+                           ["engine"], 600, 2, tick=20)
+    assert a.id == "INC-0000" and b.id == "INC-0001"
+    assert a.created_s == 50 and b.created_s == 100
+    assert a.status == INCIDENT_OPEN
+
+
+def test_inject_sorts_events_by_tick(world):
+    world.inject(Event(10, "incident", {"category": "medical", "lat": 29.4257,
+                                        "lon": -98.4861, "sapd_problem": "X",
+                                        "hour": 21, "units_needed": ["medic"],
+                                        "on_scene_s": 600, "severity": 1}))
+    world.inject(Event(2, "incident", {"category": "crash", "lat": 29.4257,
+                                       "lon": -98.4861, "sapd_problem": "Y",
+                                       "hour": 21, "units_needed": ["engine"],
+                                       "on_scene_s": 600, "severity": 2}))
+    step_until(world, lambda: len(world.incidents) == 1, max_ticks=10)
+    assert list(world.incidents.values())[0].category == "crash"
+    step_until(world, lambda: len(world.incidents) == 2, max_ticks=20)
+    assert len(world.incidents) == 2
+
+
+def test_inject_past_tick_event_delivered_next_step(world):
+    for _ in range(5):
+        world.step()
+    assert world.tick == 5
+    world.inject(Event(0, "incident", {"category": "medical", "lat": 29.4257,
+                                       "lon": -98.4861, "sapd_problem": "X",
+                                       "hour": 21, "units_needed": ["medic"],
+                                       "on_scene_s": 600, "severity": 1}))
+    world.step()
+    assert len(world.incidents) == 1
+
+
+def test_two_events_same_tick_both_delivered(world):
+    for kind in ("medical", "crash"):
+        world.inject(Event(3, "incident", {
+            "category": kind, "lat": 29.4257, "lon": -98.4861,
+            "sapd_problem": "X", "hour": 21, "units_needed": ["medic"],
+            "on_scene_s": 600, "severity": 1}))
+    step_until(world, lambda: len(world.incidents) == 2, max_ticks=10)
+    assert len(world.incidents) == 2
+
+
+def test_weather_slows_movement_by_speed_factor(stub_router):
+    def _run(factor):
+        w = World(stub_router, build_fleet(), seed=0)
+        inc = w.add_incident("medical", 29.46, -98.45, "X", 21,
+                             ["medic"], 600, 1)
+        unit = w.available_units("medic")[0]
+        assert w.dispatch(unit, inc) is True
+        w.speed_factor = factor
+        for _ in range(10):
+            w.step()
+        return unit.route_pos_m
+    fast = _run(1.0)
+    slow = _run(0.6)
+    assert fast > 0
+    assert abs(slow - 0.6 * fast) < 1e-6
+
+
+def test_position_along_start_mid_end(world):
+    route = {"polyline": [(29.0, -98.0), (29.01, -98.0)],
+             "metres": haversine_m(29.0, -98.0, 29.01, -98.0)}
+    total = route["metres"]
+    assert world._position_along(route, 0.0) == (29.0, -98.0)
+    assert world._position_along(route, total) == (29.01, -98.0)
+    mid = world._position_along(route, total / 2)
+    assert abs(mid[0] - 29.005) < 1e-9 and abs(mid[1] - -98.0) < 1e-9
+
+
+def test_recall_idle_unit_returns_false(world):
+    unit = world.available_units("medic")[0]
+    assert world.recall(unit) is False
+    assert unit.status == UNIT_IDLE
+
+
+def test_recall_drone_routes_home_aerial(world):
+    inc = add_inc(world)
+    drone = world.available_units("drone")[0]
+    assert world.dispatch(drone, inc) is True
+    assert world.recall(drone) is True
+    assert drone.status == UNIT_RETURNING
+    assert drone.route["nodes"] == []  # straight-line flight home
+
+
+def test_recall_last_ground_unit_reopens_incident(world):
+    inc = add_inc(world)
+    medic = world.available_units("medic")[0]
+    engine = world.available_units("engine")[0]
+    assert world.dispatch(medic, inc) is True
+    assert world.dispatch(engine, inc) is True
+    assert inc.status == INCIDENT_RESPONDING
+    assert world.recall(medic) is True
+    assert inc.status == INCIDENT_RESPONDING  # engine still assigned
+    assert world.recall(engine) is True
+    assert inc.status == INCIDENT_OPEN
+
+
+def test_recall_with_drone_assigned_keeps_responding_while_engine_remains(world):
+    inc = add_inc(world)
+    drone = world.available_units("drone")[0]
+    medic = world.available_units("medic")[0]
+    engine = world.available_units("engine")[0]
+    assert world.dispatch(drone, inc) is True
+    assert world.dispatch(medic, inc) is True
+    assert world.dispatch(engine, inc) is True
+    assert world.recall(medic) is True
+    assert inc.status == INCIDENT_RESPONDING
+
+
+def test_release_last_unit_clears_incident(world):
+    inc = add_inc(world)
+    unit = world.available_units("medic")[0]
+    assert world.dispatch(unit, inc) is True
+    assert step_until(world, lambda: inc.status == "cleared", max_ticks=3000)
+    assert inc.cleared_s is not None
+    assert unit.status in (UNIT_RETURNING, UNIT_IDLE)
+
+
+def test_release_one_of_two_keeps_incident_responding(world):
+    # Recalling one of two assigned units must not close the incident:
+    # the remaining unit keeps it RESPONDING until it finishes the work.
+    # (Stepping until a unit is RETURNING races the clear -- both units
+    # finish on the same tick here -- so recall explicitly, as the
+    # drone sibling test does.)
+    inc = add_inc(world)
+    medic = world.available_units("medic")[0]
+    engine = world.available_units("engine")[0]
+    assert world.dispatch(medic, inc) is True
+    assert world.dispatch(engine, inc) is True
+    assert world.recall(medic) is True
+    assert inc.status == INCIDENT_RESPONDING
+    assert step_until(world, lambda: inc.status == "cleared", max_ticks=3000)
+
+
+def test_metrics_math_from_manual_response_times(world):
+    for i, response in enumerate((100, 200, 300)):
+        inc = world.add_incident("medical", 29.4257, -98.4861, "X", 21,
+                                 ["medic"], 600, 1)
+        inc.response_s = float(response)
+    m = world.metrics()
+    assert m["incidents"] == 3
+    assert m["responded"] == 3
+    assert m["uncovered"] == 0
+    assert m["mean_response_s"] == 200.0
+    assert m["median_response_s"] == 200.0
+    assert m["p95_response_s"] == 300.0
+    assert m["max_response_s"] == 300.0
+    assert m["coverage_300s"] == 1.0
+    assert m["coverage_480s"] == 1.0
+
+
+def test_metrics_empty_world_coverage_is_none(world):
+    m = world.metrics()
+    assert m["incidents"] == 0
+    assert m["responded"] == 0
+    assert m["uncovered"] == 0
+    assert m["mean_response_s"] is None
+    assert m["coverage_300s"] is None
+    assert m["coverage_480s"] is None
+
+
+def test_metrics_uncovered_when_incident_never_dispatched(world):
+    add_inc(world)
+    m = world.metrics()
+    assert m["incidents"] == 1
+    assert m["responded"] == 0
+    assert m["uncovered"] == 1
+    assert m["coverage_300s"] == 0.0
+
+
+def test_unit_to_dict_ground_has_no_battery(world):
+    ground = world.available_units("medic")[0]
+    d = ground.to_dict()
+    assert "battery_s" not in d
+    assert d["kind"] == "medic" and d["status"] == UNIT_IDLE
+    drone = world.available_units("drone")[0]
+    assert drone.to_dict()["battery_s"] == DRONE_BATTERY_S
+
+
+def test_incident_to_dict_fields(world):
+    inc = add_inc(world)
+    d = inc.to_dict()
+    assert d["id"] == inc.id
+    assert d["category"] == "medical"
+    assert d["response_s"] is None
+    assert d["surveyed"] is False
+    assert d["units"] == []
+
+
+def test_phase_never_deactivates_automatically(world):
+    inc = add_inc(world)
+    unit = world.available_units("medic")[0]
+    assert world.dispatch(unit, inc) is True
+    assert step_until(world, lambda: inc.status == "cleared", max_ticks=3000)
+    assert world.phase == "recovery"  # never "deactivation" on its own
+
+
+def test_drone_battery_drains_while_airborne(world):
+    inc = add_inc(world)
+    drone = world.available_units("drone")[0]
+    assert world.dispatch(drone, inc) is True
+    for _ in range(10):
+        world.step()
+    assert abs(drone.battery_s - (DRONE_BATTERY_S - 50.0)) < 1e-6
+
+
+def test_drone_battery_refills_after_turnaround(world):
+    inc = add_inc(world, lat=29.427, lon=-98.477)  # near Station 1
+    drone = world.available_units("drone")[0]
+    assert world.dispatch(drone, inc) is True
+    assert step_until(world, lambda: drone.turnaround_until is not None,
+                      max_ticks=3000)
+    assert step_until(world, lambda: drone.turnaround_until is None,
+                      max_ticks=3000)
+    assert drone.battery_s == DRONE_BATTERY_S
+    assert drone.status == UNIT_IDLE
+
+
+def test_drone_dispatch_refused_on_low_battery(world):
+    inc = add_inc(world)
+    drone = world.available_units("drone")[0]
+    drone.battery_s = 10.0
+    assert world.dispatch(drone, inc) is False
+    assert drone.status == UNIT_IDLE
+    assert any(e[1] == "drone_dispatch_refused_battery"
+               for e in world.log)
+
+
+def test_available_units_excludes_drone_in_turnaround(world):
+    drone = world.available_units("drone")[0]
+    drone.turnaround_until = 10000.0
+    assert drone not in world.available_units("drone")
+    assert drone not in world.available_units()  # filter is by kind only
+    drone.turnaround_until = 10.0  # in the past after 3 ticks
+    for _ in range(3):
+        world.step()
+    assert drone in world.available_units("drone")
+
+
+def test_redirectable_units_rules(world):
+    idle = world.available_units("medic")[0]
+    assert idle in world.redirectable_units("medic")
+    inc = add_inc(world)
+    assert world.dispatch(idle, inc) is True
+    assert idle not in world.redirectable_units("medic")  # enroute: no
+    idle.status = UNIT_RETURNING
+    assert idle in world.redirectable_units("medic")  # returning: yes
+    drone = world.available_units("drone")[0]
+    drone.status = UNIT_RETURNING
+    assert drone not in world.redirectable_units("drone")  # drones: never
+
+
+def test_dispatch_second_unit_keeps_incident_responding(world):
+    inc = add_inc(world)
+    medic = world.available_units("medic")[0]
+    engine = world.available_units("engine")[0]
+    assert world.dispatch(medic, inc) is True
+    assert world.dispatch(engine, inc) is True
+    assert inc.status == INCIDENT_RESPONDING
+    assert set(inc.assigned_units) == {medic.id, engine.id}

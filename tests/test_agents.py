@@ -228,3 +228,114 @@ def test_assign_ground_skips_incidents_with_no_route(stub_router):
     inc = add_inc(w)
     assert assign_ground(w, [inc]) == []
     assert inc.assigned_units == []
+
+
+# --- Day 4 additions: names, ordering, scout guards, logistics totals ---
+
+
+def test_agent_team_name():
+    assert AgentTeam.name == "agents-coordinated"
+    assert AgentTeam().name == "agents-coordinated"
+
+
+def test_agent_team_decide_on_empty_world(world):
+    team = AgentTeam()
+    team.decide(world)  # no incidents: no error, no dispatches
+    assert world.drone_dispatches == 0
+    assert all(u.status == UNIT_IDLE for u in world.units.values())
+
+
+def test_agent_team_decide_is_idempotent_without_new_state(world):
+    team = AgentTeam()
+    inc = add_inc(world)
+    team.decide(world)
+    assigned = list(inc.assigned_units)
+    team.decide(world)  # nothing changed: no second dispatch
+    assert inc.assigned_units == assigned
+
+
+def test_coordinator_serves_severity_1_before_severity_3(world):
+    # One free medic; two medical incidents, severities 1 and 3.
+    far = add_inc(world, lat=29.45, lon=-98.50)
+    for u in world.available_units("medic")[:6]:
+        world.dispatch(u, far)
+    team = AgentTeam()
+    sev1 = add_inc(world, lat=29.42, lon=-98.48, category="medical",
+                   units_needed=["medic"], severity=1)
+    sev3 = add_inc(world, lat=29.43, lon=-98.47, category="medical",
+                   units_needed=["medic"], severity=3)
+    team.decide(world)
+    free_medics = [u for u in world.units.values()
+                   if u.kind == "medic" and u.incident_id in (sev1.id, sev3.id)]
+    assert len(free_medics) == 1
+    assert free_medics[0].incident_id == sev1.id
+
+
+def test_unmet_kinds_tracks_assignment(world):
+    inc = add_inc(world)
+    assert unmet_kinds(world, inc) == ["medic", "engine"]
+    engine = world.available_units("engine")[0]
+    world.dispatch(engine, inc)
+    assert unmet_kinds(world, inc) == ["medic"]
+    medic = world.available_units("medic")[0]
+    world.dispatch(medic, inc)
+    assert unmet_kinds(world, inc) == []
+
+
+def test_assign_ground_returns_dispatched_ids(world):
+    inc = add_inc(world)
+    dispatched = assign_ground(world, [inc])
+    assert len(dispatched) == 2
+    assert set(dispatched) == set(
+        u for u in inc.assigned_units
+        if world.units[u].kind != "drone")
+
+
+def test_assign_ground_fills_two_engine_slots_for_fire(world):
+    inc = add_inc(world, category="fire", units_needed=["engine", "engine"],
+                  on_scene_s=1800, severity=1)
+    dispatched = assign_ground(world, [inc])
+    engines = [u for u in dispatched
+               if world.units[u].kind == "engine"]
+    assert len(engines) == 2  # slots counted, not one per (incident, kind)
+
+
+def test_scout_no_dispatch_when_all_surveyed(world):
+    team = AgentTeam()
+    inc = add_inc(world)
+    inc.surveyed = True
+    team.decide(world)
+    assert world.drone_dispatches == 0
+
+
+def test_scout_no_dispatch_when_batteries_dead(world):
+    team = AgentTeam()
+    for d in world.available_units("drone"):
+        d.battery_s = 10.0
+    inc = add_inc(world)
+    team.decide(world)
+    assert world.drone_dispatches == 0
+    assert inc.status == INCIDENT_RESPONDING  # ground still dispatched
+
+
+def test_logistics_counts_sum_to_fleet(world):
+    team = AgentTeam()
+    inc = add_inc(world)
+    team.decide(world)
+    status = team.logistics.fleet_status(world)
+    ground_total = sum(sum(counts.values())
+                       for counts in status["ground"].values())
+    assert ground_total == 14
+    assert set(status["drones"]) == {"DRONE-01", "DRONE-02"}
+    for d in status["drones"].values():
+        assert "battery_s" in d and "turnaround_s" in d
+    inc_total = sum(status["incidents"].values())
+    assert inc_total == 1
+
+
+def test_medic_retriage_ignores_open_incidents(world):
+    team = AgentTeam()
+    inc = add_inc(world)  # OPEN with unmet kinds
+    assert unmet_kinds(world, inc) == ["medic", "engine"]
+    team.medic.retriage(world)
+    assert inc.assigned_units == []

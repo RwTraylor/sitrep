@@ -45,14 +45,24 @@ DRONE_BASES = [
 ]
 
 
-def build_fleet(seeds=None, with_drones=True):
+def build_fleet(seeds=None, with_drones=True, exclude_stations=()):
     """One engine + one medic per central station: 14 units. Plus 2 drones
     when with_drones (default): 16 units total. Both policies run with the
     same fleet -- the drones are a shared capability, not an agents-only
-    advantage."""
+    advantage.
+
+    `exclude_stations` (Day 4 failure drill): station names whose ground
+    units are unavailable for the whole run (e.g. a station closed).
+    Unit IDs are positional in STATIONS order (Station 3's units are
+    ENG-02/MED-02), so excluding a station leaves a gap in numbering,
+    never a renumbering. Drones are
+    unaffected: they are based at Stations 1 and 6, and a closed station
+    elsewhere does not ground them."""
     from .sim import Unit
     units = []
     for i, (name, lat, lon) in enumerate(STATIONS):
+        if name in exclude_stations:
+            continue
         units.append(Unit(f"ENG-{i+1:02d}", "engine", lat, lon, name))
         units.append(Unit(f"MED-{i+1:02d}", "medic", lat, lon, name))
     if with_drones:

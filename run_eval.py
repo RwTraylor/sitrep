@@ -18,7 +18,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from src.agents import AgentTeam
-from src.harness import compare, run_eval
+from src.drills import DRILLS, run_drill
+from src.harness import compare, per_seed_comparison, run_eval
 from src.policies import GreedyBaseline
 
 
@@ -37,19 +38,28 @@ def main():
                     help="run the fleet without drones (Day 1 parity check)")
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--agents-only", action="store_true")
+    ap.add_argument("--drill", choices=sorted(DRILLS), default=None,
+                    help="Day 4 failure drill: degraded-condition eval "
+                         "(station-closed | no-drones | bridge-out)")
     args = ap.parse_args()
 
-    policies = []
-    if not args.agents_only:
-        policies.append(GreedyBaseline())
-    if not args.baseline_only:
-        policies.append(AgentTeam())
+    if args.drill:
+        results = run_drill(args.drill, n=args.n,
+                            seed_start=args.seed_start, out_path=args.out)
+        print(f"drill: {args.drill} -- "
+              f"{DRILLS[args.drill]['description']}")
+    else:
+        policies = []
+        if not args.agents_only:
+            policies.append(GreedyBaseline())
+        if not args.baseline_only:
+            policies.append(AgentTeam())
 
-    results = run_eval(n=args.n, seed_start=args.seed_start,
-                       policies=policies,
-                       n_incidents=args.incidents,
-                       duration_min=args.duration_min, out_path=args.out,
-                       with_drones=not args.no_drones)
+        results = run_eval(n=args.n, seed_start=args.seed_start,
+                           policies=policies,
+                           n_incidents=args.incidents,
+                           duration_min=args.duration_min, out_path=args.out,
+                           with_drones=not args.no_drones)
     for name, data in results["policies"].items():
         a = data["aggregate"]
         print(f"policy: {name}")
@@ -61,7 +71,7 @@ def main():
               f"worst run mean: {_fmt(a['worst_run_mean_s'])}s")
         print(f"  coverage <=300s: {a['coverage_300s']*100:.1f}%  "
               f"<=480s: {a['coverage_480s']*100:.1f}%")
-    if len(policies) == 2:
+    if len(results["policies"]) == 2:
         runs_b = results["policies"][GreedyBaseline.name]["runs"]
         runs_a = results["policies"][AgentTeam.name]["runs"]
         c = compare(runs_b, runs_a)
@@ -69,6 +79,9 @@ def main():
         print(f"  response time improvement: {_fmt(c['response_time_improvement_pct'])}%")
         print(f"  coverage <=300s improvement: {_fmt(c['coverage_300s_improvement_pp'])} pp")
         print(f"  coverage <=480s improvement: {_fmt(c['coverage_480s_improvement_pp'])} pp")
+        psc = per_seed_comparison(runs_b, runs_a)
+        print(f"  per-seed: agents better {psc['better']}, "
+              f"tied {psc['tied']}, worse {psc['worse']}")
     if args.out:
         print(f"wrote {args.out}")
     return 0
