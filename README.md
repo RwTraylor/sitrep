@@ -1,3 +1,5 @@
+<p align="center"><img src="frontend/assets/sitrep-patch.png" alt="SITREP mission patch" width="240"></p>
+
 # SITREP — live multi-agent Emergency Operations Center
 
 Zyrelyx Global AI Hackathon, Dec 1–7, 2026. Solo entry. $15,000 winner-take-all.
