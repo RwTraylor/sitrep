@@ -238,8 +238,9 @@
                  justify-content: center; font-size: 9px; font-weight: 700; color: #fff;
                  padding-top: 5px; }
   /* Video wall: the EOC front screen — several views, one incident picture.
-     Sat overview + traffic-cam stills + unit roster + severity-ordered queue
-     sit above the operator console (main map + side cards). Stacks on phone. */
+     Sat overview + traffic-cam stills + live weather + live lightning +
+     unit roster + severity-ordered queue sit above the operator console
+     (main map + side cards). Stacks on phone. */
   #wall { padding: 10px 10px 0; }
   .wall-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
   .wall-head .wall-title { font-family: var(--font-display); font-size: 14px;
@@ -249,6 +250,10 @@
   .wall-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
   #sat-wrap { position: relative; }
   #sat-map { height: 260px; border: 1px solid var(--graphite); border-radius: 4px; }
+  .live-frame { display: block; width: 100%; height: 260px; border: 1px solid var(--graphite);
+                border-radius: 4px; background: var(--field); }
+  .live-link { font-family: var(--font-data); font-size: 11px; color: var(--dim); }
+  .live-link a { color: var(--cyan); }
   .wall-note { font-size: 12px; color: var(--dim); margin: 8px 0 0; line-height: 1.5; }
   .wall-note b { color: var(--cyan); }
   .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -281,6 +286,7 @@
     .wall-grid { grid-template-columns: 1fr; }
     .cam-grid { grid-template-columns: repeat(2, 1fr); }
     #sat-map { height: 220px; }
+    .live-frame { height: 220px; }
   }
 </style>
 </head>
@@ -327,6 +333,24 @@
       cameras via opencam.live. Refreshing stills (every 1–5 min), not video —
       never eval inputs. Stills refresh on this page every 5 minutes; a frame
       that fails to load hides itself.</p>
+    </div>
+
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Live weather — Windy</h2>
+      <iframe class="live-frame" title="Live weather map over downtown San Antonio (Windy)" loading="lazy" src="https://embed.windy.com/embed.html?type=map&amp;location=coordinates&amp;metricRain=default&amp;metricTemp=default&amp;metricWind=default&amp;zoom=10&amp;overlay=rain&amp;product=ecmwf&amp;level=surface&amp;lat=29.424&amp;lon=-98.493"></iframe>
+      <p class="wall-note"><b>LIVE RAIN RADAR — DISPLAY ONLY.</b> Live weather over downtown
+      San Antonio via Windy (rain overlay — the heavy-rain scenario's real-world twin).
+      Never an eval input. Windy's logo inside the frame stays visible per their terms.
+      <span class="live-link">Frame not loading? <a href="https://www.windy.com/" target="_blank" rel="noopener">Open live on windy.com ↗</a></span></p>
+    </div>
+
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Live lightning — Blitzortung</h2>
+      <iframe class="live-frame" title="Live lightning strikes near San Antonio (Blitzortung)" loading="lazy" src="https://map.blitzortung.org/index.php?interactive=0&amp;NavigationControl=0&amp;FullScreenControl=0&amp;Cookies=0&amp;InfoDiv=0&amp;MenuButtonDiv=0&amp;ScaleControl=0&amp;LinksCheckboxChecked=1&amp;LinksRangeValue=10&amp;MapStyle=2&amp;MapStyleRangeValue=10&amp;Advertisment=0#6/29.42/-98.49"></iframe>
+      <p class="wall-note"><b>LIVE LIGHTNING — DISPLAY ONLY.</b> Live strikes by
+      Blitzortung.org. An empty map means no strikes right now — strikes are never
+      faked. Never an eval input.
+      <span class="live-link">Frame not loading? <a href="https://www.lightningmaps.org/" target="_blank" rel="noopener">Open live on lightningmaps.org ↗</a></span></p>
     </div>
 
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
