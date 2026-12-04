@@ -5,6 +5,11 @@
 <title>SITREP — San Antonio Emergency Operations Center</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="assets/spacelys-icon-v1.webp">
+<meta property="og:title" content="SITREP — San Antonio Emergency Operations Center">
+<meta property="og:description" content="Live multi-agent coordination on a real San Antonio road network. Measured 4.7% faster response than the greedy baseline across 50 seeded runs.">
+<meta property="og:image" content="https://rwtraylor.github.io/sitrep/frontend/assets/sitrep-patch.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://rwtraylor.github.io/sitrep/frontend/assets/sitrep-patch.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/augmented-ui@2.0.0/augmented-ui.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap">
@@ -29,7 +34,8 @@
   header { display: flex; align-items: center; gap: 14px;
            padding: 12px 16px; background: var(--panel);
            border-bottom: 1px solid var(--graphite); }
-  header .brand-mark { height: 42px; width: 42px; flex: 0 0 auto; background: #0e1742; border-radius: 6px; }
+  header .patch-mark { height: 56px; width: 56px; flex: 0 0 auto; border-radius: 8px; }
+  footer .spacelys-mark { height: 18px; width: 18px; vertical-align: -4px; border-radius: 3px; }
   header .titles { flex: 1 1 auto; min-width: 0; }
   header h1 { margin: 0; font-family: var(--font-display); font-size: 19px;
               letter-spacing: 2px; color: var(--bright);
@@ -275,11 +281,64 @@
                font-size: 12px; line-height: 1.55; color: var(--silver); min-width: 0; }
   .unit-card .u-id { font-family: var(--font-label); font-weight: 700; font-size: 14px;
                      color: var(--bright); letter-spacing: 1px; }
+  /* Loading skeletons: each map panel shows "Loading map…" until its
+     tiles arrive, so first paint never reads as a blank dark box. The
+     text is swapped for a plain-language note if tiles take too long,
+     and replaced outright if the Leaflet CDN fails (see script guard). */
+  .map-skel { position: absolute; inset: 0; z-index: 600; display: flex;
+              align-items: center; justify-content: center; text-align: center;
+              padding: 12px; background: var(--field); color: var(--dim);
+              font-family: var(--font-data); font-size: 12px; letter-spacing: 1px;
+              pointer-events: none; }
+  .map-skel span { animation: blink 1.2s steps(2, start) infinite; }
+  /* Drone camera standby: the aerial view is only a live view while a
+     drone is airborne. Otherwise the panel is a standby card, not a
+     satellite picture contradicting its own caption. */
+  #cam-standby { display: none; position: absolute; inset: 0; z-index: 501;
+                 align-items: center; justify-content: center; text-align: center;
+                 padding: 12px; background: var(--field); color: var(--dim);
+                 font-family: var(--font-data); font-size: 12px; line-height: 1.7;
+                 letter-spacing: 1px; pointer-events: none; }
+  #cam-wrap.standby #cam-map { visibility: hidden; }
+  #cam-wrap.standby .cam-crosshair, #cam-wrap.standby .cam-scanbeam { display: none; }
+  #cam-wrap.standby #cam-standby { display: flex; }
+  /* Measured-outcomes panel: same grid language as the EOC board. */
+  .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px;
+              color: var(--dim); letter-spacing: .4px; font-family: var(--font-label);
+              font-weight: 600; }
+  .res-grid b { font-size: 15px; color: var(--bright);
+                font-variant-numeric: tabular-nums;
+                font-family: var(--font-display); font-weight: 700; }
+  .res-grid b.signal { color: var(--cyan); }
+  .res-grid .foot { grid-column: 1 / -1; font-size: 12px; color: var(--dim);
+                    border-top: 1px solid var(--graphite); padding-top: 7px; line-height: 1.5;
+                    font-family: system-ui, sans-serif; font-weight: 400; }
+  .res-grid .foot b { font-size: 12px; color: var(--silver); font-family: inherit; }
+  .res-grid a, footer a { color: var(--cyan); }
+  #retry-load { display: none; margin-top: 6px; background: var(--graphite);
+                color: var(--silver); border: 1px solid var(--hairline);
+                border-radius: 6px; padding: 8px 11px; font-size: 13px; cursor: pointer;
+                font-family: var(--font-label); font-weight: 600; letter-spacing: .5px; }
+  #retry-load:hover { border-color: var(--cyan); color: var(--bright); }
+  footer { display: flex; gap: 8px 16px; flex-wrap: wrap; justify-content: space-between;
+           padding: 12px 16px 16px; font-size: 12px; color: var(--dim); line-height: 1.6; }
+  footer b { color: var(--silver); font-weight: 600; }
+  /* While an embedded frame is still blank, pulse its background so it
+     reads as loading, not dead. The frame's own content paints over it. */
+  .live-frame { animation: framepulse 2s ease-in-out infinite; }
+  @keyframes framepulse { 0%, 100% { background: var(--field); }
+                          50% { background: #12294a; } }
   @media (prefers-reduced-motion: reduce) {
     .cam-scanbeam, .dot.pulse::before, .dot.pulse::after,
     .live-dot, .tick-dot, .rec-dot { animation: none; }
   }
   @media (max-width: 900px) {
+    /* Phone: the interactive demo (map, Play, EOC board) comes before
+       the video wall — the wall is display-only and must not bury it. */
+    body { display: flex; flex-direction: column; }
+    #layout { order: 1; }
+    #wall { order: 2; }
+    footer { order: 3; }
     #layout { flex-direction: column; }
     #side { flex-basis: auto; }
     header .tag { display: none; }
@@ -291,8 +350,9 @@
 </style>
 </head>
 <body>
+<noscript><p style="padding:12px 16px;color:#E9EDF4">SITREP needs JavaScript — the map, playback, and EOC board are all rendered in the browser. The measured outcomes and source code are in the README: https://github.com/RwTraylor/sitrep</p></noscript>
 <header>
-  <img class="brand-mark" src="assets/spacelys-icon-v1.webp" alt="Spacelys">
+  <img class="patch-mark" src="assets/sitrep-patch.png" alt="SITREP mission patch">
   <div class="titles">
     <h1>SITREP <span>// San Antonio Emergency Operations Center</span></h1>
     <p>Live multi-agent coordination on a real San Antonio road network. Scenarios seeded
@@ -314,6 +374,7 @@
       <h2>Satellite overview — synced</h2>
       <div id="sat-wrap">
         <div id="sat-map"></div>
+        <div class="map-skel" id="sat-skel"><span>Loading map…</span></div>
         <div class="cam-crosshair"></div>
       </div>
       <p class="wall-note">Follows the main map's center. Esri World Imagery.</p>
@@ -364,7 +425,7 @@
       <table>
         <thead><tr><th>ID</th><th>Type</th><th>Sev</th><th>Status</th>
         <th>Response</th><th>Survey</th></tr></thead>
-        <tbody id="inc-body"><tr><td colspan="6">—</td></tr></tbody>
+        <tbody id="inc-body"><tr><td colspan="6">Loading replay…</td></tr></tbody>
       </table>
       </div>
     </div>
@@ -375,6 +436,7 @@
   <div id="map-col">
     <div id="map-wrap">
       <div id="map"></div>
+      <div class="map-skel" id="map-skel"><span>Loading map…</span></div>
       <div class="map-overlay map-grid"></div>
       <div class="map-overlay map-vignette"></div>
     </div>
@@ -397,13 +459,36 @@
       </label>
     </div>
     <div id="status"></div>
-    <div id="ticker"><span class="tick-label">EVENT LOG</span><span class="tick-dot"></span><span id="tick-text">—</span></div>
+    <button id="retry-load">↻ Retry loading replay</button>
+    <div id="ticker"><span class="tick-label">EVENT LOG</span><span class="tick-dot"></span><span id="tick-text">Loading replay…</span></div>
   </div>
 
   <div id="side">
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>EOC board — live telemetry<span id="board-live" class="live-dot" style="display:none"></span></h2>
       <div id="metrics"><p>Loading replay…</p></div>
+    </div>
+
+    <div class="card" id="results" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Measured outcomes — 50 seeded runs</h2>
+      <div class="res-grid">
+        <div>Response time · agents vs baseline<br><b class="signal">197.2s vs 206.9s — 4.7% faster</b></div>
+        <div>Coverage ≤ 300s<br><b class="signal">79.0% → 81.7% · +2.7 pp</b></div>
+        <div>Coverage ≤ 480s<br><b>98.0% · both policies</b></div>
+        <div>Responded<br><b>294 / 300 · both policies</b></div>
+        <div>Per-seed · agents vs baseline<br><b>19 better · 31 tied · 0 worse</b></div>
+        <div>Failure drills · 50 seeds each<br><b>Station-closed 5.2% faster · bridge-out 4.3% faster</b></div>
+        <div class="foot">No-drones drill: <b>0.0%</b> — the whole measured edge flows
+          through the drone survey loop. With both drones grounded the two policies
+          produce byte-identical outcomes on all 50 seeds; without surveys there is
+          nothing for the coordinator to act on.</div>
+        <div class="foot">50 scenarios · 300 incidents · both policies on the same
+          seeds, drones in both teams. <b>241 tests passing.</b> Full eval JSONs:
+          <a href="https://github.com/RwTraylor/sitrep/blob/master/evals/day4-50.json" target="_blank" rel="noopener">50-seed eval</a> ·
+          <a href="https://github.com/RwTraylor/sitrep/blob/master/evals/drill-station-closed-50.json" target="_blank" rel="noopener">station-closed</a> ·
+          <a href="https://github.com/RwTraylor/sitrep/blob/master/evals/drill-bridge-out-50.json" target="_blank" rel="noopener">bridge-out</a> ·
+          <a href="https://github.com/RwTraylor/sitrep/blob/master/evals/drill-no-drones-50.json" target="_blank" rel="noopener">no-drones</a></div>
+      </div>
     </div>
 
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
@@ -423,13 +508,15 @@
 
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>Event feed</h2>
-      <ul id="feed"><li class="empty">No events yet.</li></ul>
+      <ul id="feed"><li class="empty">Loading replay…</li></ul>
     </div>
 
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>Drone camera <span id="cam-live"><span class="rec-dot"></span>REC&nbsp;<span id="cam-tc">TC 00:00</span></span></h2>
-      <div id="cam-wrap">
+      <div id="cam-wrap" class="standby">
         <div id="cam-map"></div>
+        <div class="map-skel" id="cam-skel"><span>Loading map…</span></div>
+        <div id="cam-standby">STANDBY — NO DRONE AIRBORNE<br>The aerial view appears here when a drone launches.</div>
         <div class="cam-crosshair"></div>
         <div class="cam-scanbeam"></div>
         <div class="cam-telemetry" id="cam-telem">— STANDBY — NO DRONE AIRBORNE</div>
@@ -445,7 +532,7 @@
       eval inputs. TxDOT cameras are refreshing still images (every 1–5 min),
       not continuous video; no login or key needed for any of these.</p>
       <ul>
-        <li><a href="https://opencam.live/traffic-cameras/texas/san-antonio" target="_blank" rel="noopener">opencam.live — San Antonio</a> (117 live road cameras)</li>
+        <li><a href="https://opencam.live/traffic-cameras/texas/san-antonio" target="_blank" rel="noopener">opencam.live — San Antonio</a> (117 live road cameras — total per opencam.live, verified Dec 4, 2026; busiest roads I-35: 33, I-10: 29, I-37: 14)</li>
         <li><a href="https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal" target="_blank" rel="noopener">Verified frame — US 281 at Olmos</a></li>
         <li><a href="https://its.txdot.gov/ITS_V3/sat/sat.htm" target="_blank" rel="noopener">TxDOT TransGuide — San Antonio cameras</a></li>
         <li><a href="https://www.drivetexas.org" target="_blank" rel="noopener">DriveTexas</a> (official TxDOT portal)</li>
@@ -455,9 +542,28 @@
   </div>
 </div>
 
+<footer>
+  <span><img class="spacelys-mark" src="assets/spacelys-icon-v1.webp" alt="Spacelys"> <b>SITREP</b> — Spacelys · Zyrelyx Global AI Hackathon, Dec 1–7, 2026 · Solo entry</span>
+  <span><a href="https://github.com/RwTraylor/sitrep" target="_blank" rel="noopener">Source code (GitHub)</a> ·
+  <a href="https://github.com/RwTraylor/sitrep/blob/master/README.md" target="_blank" rel="noopener">README</a> ·
+  <a href="https://github.com/RwTraylor/sitrep/tree/master/evals" target="_blank" rel="noopener">Eval JSONs</a> ·
+  <a href="https://github.com/RwTraylor/sitrep/blob/master/evals/day4-50.json" target="_blank" rel="noopener">50-seed eval</a></span>
+</footer>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.marker.slideto@0.2.0/Leaflet.Marker.SlideTo.js"></script>
 <script>
+// If the Leaflet CDN failed, the maps cannot be built at all — say so
+// plainly instead of dying on an undefined `L` with a blank page. The
+// loading skeletons are reworded to the same message, and the replay
+// panels keep their "Loading replay…" states.
+if (typeof L === "undefined") {
+  document.getElementById("status").textContent =
+    "The map library failed to load — check your connection, then refresh the page.";
+  document.querySelectorAll(".map-skel").forEach(el => {
+    el.textContent = "Map unavailable — the map library failed to load. Refresh to retry.";
+  });
+} else {
 const CENTER = [29.43, -98.49];
 const map = L.map("map").setView(CENTER, 14);
 // Esri World Dark Gray Canvas (raster, keyless): the dark basemap is what
@@ -465,13 +571,13 @@ const map = L.map("map").setView(CENTER, 14);
 // frame read as plain. Tile order is {z}/{y}/{x} — y before x. Max native
 // zoom 16; Leaflet upscales beyond it. CARTO dark_all is out (needs an API
 // key since Aug 2026); Stadia/MapTiler/Jawg/TomTom all need keys too.
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+const baseTiles = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
   { maxZoom: 16, maxNativeZoom: 16,
     attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }).addTo(map);
 
 const camMap = L.map("cam-map", { zoomControl: false, attributionControl: false })
   .setView(CENTER, 15);
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+const camTiles = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
   { maxZoom: 19, attribution: "Esri World Imagery" }).addTo(camMap);
 
 // Video-wall satellite overview: second imagery map, follows the main map's
@@ -479,9 +585,25 @@ L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/
 // (256x256 JPEG) before this pass shipped.
 const satMap = L.map("sat-map", { zoomControl: false, attributionControl: false })
   .setView(CENTER, 13);
-L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+const satTiles = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
   { maxZoom: 19, attribution: "Esri World Imagery" }).addTo(satMap);
 map.on("moveend", () => satMap.setView(map.getCenter(), 13, { animate: false }));
+
+// Loading skeletons: each map panel clears its "Loading map…" overlay when
+// its tiles arrive. If tiles take more than 20 s, the overlay says so
+// instead of spinning forever — the replay controls below still work.
+function armSkeleton(id, layer) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  layer.on("load", () => el.remove());
+  setTimeout(() => {
+    if (el.isConnected) el.textContent =
+      "Map tiles are slow or unavailable — check your connection. The replay controls below still work.";
+  }, 20000);
+}
+armSkeleton("map-skel", baseTiles);
+armSkeleton("sat-skel", satTiles);
+armSkeleton("cam-skel", camTiles);
 
 const SEV_COLOR = { 1: "#e5484d", 2: "#f76b15", 3: "#f5d90a" };
 const incMarkers = new Map(), unitMarkers = new Map(), camMarkers = new Map();
@@ -490,6 +612,7 @@ let doc = null, tickIdx = 0, playing = false, timer = null;
 let prevSnap = null, curSnap = null;
 let branch = null, bridgeLine = null, loading = false;
 let lastTickIdx = -1;
+let camStandby = true; // matches the initial class on #cam-wrap
 const baseMetrics = {};   // policy -> final metrics of the base replay
 const ALERT_KINDS = new Set(["event", "roads_closed", "weather", "casualties_updated", "no_route"]);
 
@@ -618,8 +741,12 @@ function renderMetrics() {
   tweenNum(document.getElementById("m-surv"), m.surveyed, v => String(Math.round(v)));
   tweenNum(document.getElementById("m-air"), m.airborne, v => String(Math.round(v)));
   const foot = document.getElementById("m-foot");
-  let html = `Final measured outcome — mean <b>${fmtResp(f.mean_response_s)}</b> · ` +
-    `coverage ≤300s <b>${pct(f.coverage_300s)}</b> · ${f.responded}/${f.responded + f.uncovered} responded · ${doc.policy}`;
+  // This footnote is one scenario (seed 0 of 50) — a demo replay, not
+  // the measured claim. The 50-seed numbers live in the "Measured
+  // outcomes" panel; nothing here may be read as the thesis.
+  let html = `This run — seed 0 of 50, single-scenario demo replay — mean <b>${fmtResp(f.mean_response_s)}</b> · ` +
+    `coverage ≤300s <b>${pct(f.coverage_300s)}</b> · ${f.responded}/${f.responded + f.uncovered} responded · ${doc.policy}<br>` +
+    `<span class="delta">The measured claim is the 50-seed panel — not this one run.</span>`;
   const base = baseMetrics[document.getElementById("policy").value];
   if (branch && base) {
     const dMean = f.mean_response_s - base.mean_response_s;
@@ -717,6 +844,14 @@ function render(i) {
 
   const drone = snap.units.find(u => u.kind === "drone" &&
     (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
+  // Standby state: the aerial view + LIVE wording exist only while a
+  // drone is airborne. Otherwise the panel is a standby card — never a
+  // live satellite picture under a "no drone airborne" caption.
+  if (!!drone === camStandby) {
+    camStandby = !drone;
+    document.getElementById("cam-wrap").classList.toggle("standby", camStandby);
+    if (!camStandby) camMap.invalidateSize();
+  }
   const readout = document.getElementById("cam-readout");
   document.getElementById("cam-live").classList.toggle("on", !!drone);
   document.getElementById("cam-tc").textContent = "TC " + fmtT(snap.t);
@@ -795,9 +930,9 @@ async function loadReplay(policy, branchName) {
     if (!res.ok) throw new Error("HTTP " + res.status);
     doc = await res.json();
   } catch (e) {
-    status.textContent = "Replay data not found yet — generate it with: " +
-      "python -m src.replay --seed 0 --policy agents --out frontend/replay-seed0-agents.json " +
-      "(and --policy baseline for the baseline file).";
+    status.textContent = "Replay data couldn't be loaded — check your " +
+      "connection and try again.";
+    document.getElementById("retry-load").style.display = "block";
     loading = false;
     updateBranchUI();
     return false;
@@ -810,6 +945,7 @@ async function loadReplay(policy, branchName) {
     } catch (e) { /* delta simply stays hidden */ }
   }
   document.getElementById("tick").max = doc.ticks.length - 1;
+  document.getElementById("retry-load").style.display = "none";
   incMarkers.forEach(m => map.removeLayer(m)); incMarkers.clear();
   unitMarkers.forEach(m => map.removeLayer(m)); unitMarkers.clear();
   trailLines.forEach(l => map.removeLayer(l)); trailLines.clear();
@@ -862,6 +998,10 @@ document.getElementById("play").addEventListener("click", () => {
   if (!doc) return;
   setPlaying(!playing);
 });
+document.getElementById("retry-load").addEventListener("click", () => {
+  document.getElementById("retry-load").style.display = "none";
+  loadReplay(document.getElementById("policy").value, branch);
+});
 document.getElementById("tick").addEventListener("input", e => {
   setPlaying(false);
   render(parseInt(e.target.value, 10));
@@ -909,6 +1049,7 @@ function refreshCams() {
 setInterval(refreshCams, 5 * 60 * 1000);
 
 loadReplay("agents", null);
+} // end Leaflet guard — everything above needs `L`
 </script>
 </body>
 </html>
