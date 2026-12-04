@@ -6,13 +6,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="assets/spacelys-mark.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/augmented-ui@2.0.0/augmented-ui.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap">
 <style>
   /* House style: mission console — orbital blues/graphite, silver voice,
-     luminous cyan #57E6FF spent sparingly (STYLE.md, Look Law §15). */
+     luminous cyan #57E6FF spent sparingly (STYLE.md, Look Law §15).
+     Design pass: dark Esri basemap, notched-corner glass panels
+     (augmented-ui), Orbitron/Rajdhani/Share Tech Mono, one cyan accent. */
   :root {
     --field: #0A1628; --panel: #0E223F; --graphite: #23272E; --hairline: #39404C;
     --silver: #C7CEDA; --bright: #E9EDF4; --dim: #9fb0c0;
     --cyan: #57E6FF; --deepcyan: #1FA8C9;
+    --font-display: "Orbitron", ui-monospace, monospace;
+    --font-label: "Rajdhani", system-ui, sans-serif;
+    --font-data: "Share Tech Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
   body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -24,48 +31,103 @@
            border-bottom: 1px solid var(--graphite); }
   header .brand-mark { height: 42px; width: 42px; flex: 0 0 auto; }
   header .titles { flex: 1 1 auto; min-width: 0; }
-  header h1 { margin: 0; font-size: 20px; letter-spacing: 2px; color: var(--bright);
+  header h1 { margin: 0; font-family: var(--font-display); font-size: 19px;
+              letter-spacing: 2px; color: var(--bright);
               text-transform: uppercase; font-weight: 700; }
   header h1 span { color: var(--cyan); }
   header p { margin: 2px 0 0; font-size: 13px; color: var(--dim); line-height: 1.45; }
   header .tag { flex: 0 0 auto; font-size: 11px; letter-spacing: 2px; color: var(--dim);
-                text-transform: uppercase; text-align: right; line-height: 1.7; }
+                text-transform: uppercase; text-align: right; line-height: 1.7;
+                font-family: var(--font-data); }
   header .tag b { color: var(--cyan); font-weight: 600; }
+  #zulu { color: var(--cyan); }
   #layout { display: flex; gap: 10px; padding: 10px; align-items: stretch; }
   #map-col { flex: 1 1 62%; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  #map-wrap { position: relative; }
   #map { height: 62vh; min-height: 420px; border: 1px solid var(--graphite);
          border-radius: 8px; background: var(--field); }
+  .map-overlay { position: absolute; inset: 0; pointer-events: none;
+                 border-radius: 8px; z-index: 400; }
+  .map-grid { background-image:
+    linear-gradient(rgba(87,230,255,.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(87,230,255,.05) 1px, transparent 1px);
+    background-size: 48px 48px; }
+  .map-vignette { background: radial-gradient(ellipse at center, transparent 55%,
+                  rgba(2,6,16,.45) 100%); }
   .leaflet-container { background: var(--field); font-family: inherit; }
   .leaflet-tooltip { background: var(--panel); color: var(--silver);
                      border: 1px solid var(--hairline); border-radius: 4px;
-                     box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 12px; }
+                     box-shadow: 0 4px 14px rgba(0,0,0,.5); font-size: 12px;
+                     font-family: var(--font-data); }
   .leaflet-tooltip::before { display: none; }
   .leaflet-bar a { background: var(--panel); color: var(--silver);
                    border-bottom: 1px solid var(--graphite); }
-  #controls { background: var(--panel); border: 1px solid var(--graphite);
+  /* Notched-corner glass panels: augmented-ui cuts tl/br corners and draws
+     the cyan border; L-brackets live on the two intact corners (top-right,
+     bottom-left) as background gradients. If the CDN fails, the plain
+     border + radius below is the fallback. */
+  .card, #controls {
+    --aug-tl: 12px; --aug-br: 12px; --aug-border: 1px;
+    --aug-border-bg: rgba(87,230,255,.45);
+  }
+  #controls { position: relative; background: var(--panel);
+              border: 1px solid var(--graphite);
               border-radius: 8px; padding: 8px 10px; display: flex; gap: 10px;
-              align-items: center; flex-wrap: wrap; }
+              align-items: center; flex-wrap: wrap;
+              background-image:
+                linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+                linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+                linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+                linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55));
+              background-size: 14px 2px, 2px 14px, 14px 2px, 2px 14px;
+              background-position: right 6px top 6px, right 6px top 6px,
+                                   left 6px bottom 6px, left 6px bottom 6px;
+              background-repeat: no-repeat;
+              filter: drop-shadow(0 0 8px rgba(87,230,255,.10)); }
   #controls button { background: var(--deepcyan); color: var(--field); border: 0;
                      border-radius: 5px; padding: 7px 16px; font-size: 14px;
-                     font-weight: 700; letter-spacing: .4px; cursor: pointer; }
+                     font-family: var(--font-label); font-weight: 700;
+                     letter-spacing: 1px; cursor: pointer; }
   #controls button:hover { filter: brightness(1.15); }
   #controls button:focus-visible, .inject-btn:focus-visible, #reset-branch:focus-visible,
   #controls select:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
   #controls select { background: var(--field); color: var(--silver);
-                     border: 1px solid var(--hairline); border-radius: 5px; padding: 6px; }
-  #controls label { font-size: 12px; letter-spacing: 1px; text-transform: uppercase;
-                    color: var(--dim); }
+                     border: 1px solid var(--hairline); border-radius: 5px; padding: 6px;
+                     font-family: var(--font-label); font-weight: 600; font-size: 14px; }
+  #controls label { font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase;
+                    color: var(--dim); font-family: var(--font-label); font-weight: 600; }
   #tick { flex: 1 1 160px; accent-color: var(--cyan); }
-  #clock { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 150px;
-           color: var(--bright); font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  #clock { font-variant-numeric: tabular-nums; font-weight: 400; min-width: 150px;
+           color: var(--bright); font-family: var(--font-data); font-size: 13px; }
   #status { font-size: 13px; color: var(--cyan); min-height: 18px; }
   #status:empty { display: none; }
+  #ticker { background: var(--panel); border: 1px solid var(--graphite);
+            border-radius: 8px; padding: 6px 10px; display: flex; gap: 8px;
+            align-items: center; font-family: var(--font-data); font-size: 12px;
+            min-height: 30px; }
+  #ticker .tick-label { color: var(--dim); letter-spacing: 2px; font-size: 11px;
+                        flex: 0 0 auto; }
+  .tick-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan);
+              flex: 0 0 auto; animation: blink 1.2s steps(2, start) infinite; }
+  #tick-text { color: var(--silver); white-space: nowrap; overflow: hidden;
+               text-overflow: ellipsis; }
   #side { flex: 0 0 36%; min-width: 300px; display: flex; flex-direction: column; gap: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--graphite);
+  .card { position: relative; background: var(--panel);
+          border: 1px solid var(--graphite);
           border-radius: 8px; padding: 10px 12px;
-          box-shadow: 0 8px 24px rgba(0,0,0,.30); }
-  .card h2 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase;
-             letter-spacing: 1.6px; color: var(--bright); font-weight: 700; }
+          background-image:
+            linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+            linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+            linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55)),
+            linear-gradient(rgba(87,230,255,.55), rgba(87,230,255,.55));
+          background-size: 14px 2px, 2px 14px, 14px 2px, 2px 14px;
+          background-position: right 6px top 6px, right 6px top 6px,
+                               left 6px bottom 6px, left 6px bottom 6px;
+          background-repeat: no-repeat;
+          filter: drop-shadow(0 0 8px rgba(87,230,255,.10)); }
+  .card h2 { margin: 0 0 8px; font-family: var(--font-label); font-size: 15px;
+             text-transform: uppercase; letter-spacing: 2px; color: var(--bright);
+             font-weight: 700; }
   .card h2::before { content: ""; display: inline-block; width: 6px; height: 6px;
                      background: var(--cyan); margin-right: 7px; vertical-align: 1px; }
   .card p, .card li { font-size: 13px; line-height: 1.5; }
@@ -74,30 +136,35 @@
               animation: blink 1.2s steps(2, start) infinite; }
   @keyframes blink { 50% { opacity: .15; } }
   #metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; font-size: 12px;
-             color: var(--dim); letter-spacing: .4px; }
-  #metrics b { font-size: 19px; color: var(--bright);
+             color: var(--dim); letter-spacing: .4px; font-family: var(--font-label);
+             font-weight: 600; }
+  #metrics b { font-size: 17px; color: var(--bright);
                font-variant-numeric: tabular-nums;
-               font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+               font-family: var(--font-display); font-weight: 700; }
   #metrics b.signal { color: var(--cyan); }
   #metrics .foot { grid-column: 1 / -1; font-size: 12px; color: var(--dim);
-                   border-top: 1px solid var(--graphite); padding-top: 7px; line-height: 1.5; }
+                   border-top: 1px solid var(--graphite); padding-top: 7px; line-height: 1.5;
+                   font-family: system-ui, sans-serif; font-weight: 400; }
   #metrics .foot b { font-size: 12px; color: var(--silver); font-family: inherit; }
   #metrics .foot .delta { color: var(--cyan); }
   .inject-btn { display: block; width: 100%; text-align: left; margin: 0 0 8px;
                 background: transparent; color: var(--silver);
                 border: 1px solid var(--hairline); border-radius: 6px;
-                padding: 9px 11px; font-size: 13px; cursor: pointer; line-height: 1.35; }
-  .inject-btn small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px; }
+                padding: 9px 11px; font-size: 14px; cursor: pointer; line-height: 1.35;
+                font-family: var(--font-label); font-weight: 600; }
+  .inject-btn small { display: block; color: var(--dim); font-size: 11px; margin-top: 2px;
+                      font-family: system-ui, sans-serif; font-weight: 400; }
   .inject-btn:hover { border-color: var(--cyan); color: var(--bright); }
   .inject-btn.active { border-color: var(--cyan); color: var(--cyan);
                        background: rgba(87,230,255,.07); }
   .inject-btn:disabled { opacity: .45; cursor: wait; }
   #reset-branch { display: none; width: 100%; background: var(--graphite);
                   color: var(--silver); border: 1px solid var(--hairline);
-                  border-radius: 6px; padding: 8px 11px; font-size: 13px; cursor: pointer; }
+                  border-radius: 6px; padding: 8px 11px; font-size: 13px; cursor: pointer;
+                  font-family: var(--font-label); font-weight: 600; letter-spacing: .5px; }
   #reset-branch:hover { border-color: var(--cyan); color: var(--bright); }
   #feed { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto;
-          font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+          font-family: var(--font-data);
           font-size: 12px; line-height: 1.6; }
   #feed li { padding: 2px 0 2px 8px; border-left: 2px solid transparent;
              color: var(--silver); white-space: nowrap; overflow: hidden;
@@ -108,35 +175,72 @@
   #cam-wrap { position: relative; }
   #cam-map { height: 220px; border: 1px solid var(--graphite); border-radius: 4px; }
   #cam-wrap::after { content: ""; position: absolute; inset: 0; pointer-events: none;
-                     border-radius: 4px;
+                     border-radius: 4px; z-index: 500;
                      background: repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px,
                                                             transparent 1px 3px); }
-  #cam-readout { font-size: 13px; margin-top: 6px; line-height: 1.5; }
+  .cam-crosshair { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px;
+                   transform: translate(-50%, -50%); pointer-events: none; z-index: 500;
+                   opacity: .85; border: 1px solid rgba(87,230,255,.5); border-radius: 50%;
+                   background:
+                     linear-gradient(rgba(87,230,255,.9), rgba(87,230,255,.9)) center / 48px 1px no-repeat,
+                     linear-gradient(rgba(87,230,255,.9), rgba(87,230,255,.9)) center / 1px 48px no-repeat; }
+  .cam-scanbeam { position: absolute; left: 0; right: 0; top: 0; height: 2px;
+                  z-index: 500; pointer-events: none;
+                  background: linear-gradient(90deg, transparent, rgba(87,230,255,.55), transparent);
+                  animation: scanmove 6s linear infinite; }
+  @keyframes scanmove { 0% { top: 0; } 100% { top: 100%; } }
+  .cam-telemetry { position: absolute; left: 0; right: 0; bottom: 0; z-index: 500;
+                   pointer-events: none; padding: 4px 8px; font-family: var(--font-data);
+                   font-size: 11px; letter-spacing: .5px; color: var(--bright);
+                   background: rgba(2,6,16,.65); white-space: nowrap; overflow: hidden;
+                   text-overflow: ellipsis; }
+  #cam-readout { font-size: 13px; margin-top: 6px; line-height: 1.5;
+                 font-family: var(--font-data); }
   #cam-readout .sim-label { color: var(--cyan); font-weight: 700; letter-spacing: .6px; }
-  #cam-live { display: none; font-size: 11px; letter-spacing: 2px; color: var(--cyan);
-              font-weight: 700; }
+  #cam-live { display: none; font-size: 11px; letter-spacing: 2px; color: #ff4757;
+              font-weight: 700; font-family: var(--font-data); }
   #cam-live.on { display: inline; }
-  #incidents { max-height: 220px; overflow-y: auto; }
+  .rec-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+             background: #ff4757; margin-right: 4px;
+             animation: blink 1s steps(2, start) infinite; }
+  #cam-tc { color: var(--bright); font-weight: 400; }
+  .inc-scroll { max-height: 190px; overflow-y: auto; }
   #incidents table { width: 100%; border-collapse: collapse; font-size: 12px; }
   #incidents th, #incidents td { text-align: left; padding: 3px 4px;
                                  border-bottom: 1px solid var(--graphite); }
-  #incidents th { color: var(--dim); letter-spacing: .6px; text-transform: uppercase;
-                  font-size: 11px; }
-  #incidents td { font-variant-numeric: tabular-nums; }
+  #incidents th { color: var(--dim); letter-spacing: 1px; text-transform: uppercase;
+                  font-size: 12px; font-family: var(--font-label); font-weight: 700; }
+  #incidents td { font-variant-numeric: tabular-nums; font-family: var(--font-data); }
   #city-cams a { color: var(--cyan); }
   #city-cams .demo-label { color: var(--cyan); font-weight: 700; letter-spacing: .6px; }
   .dot { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff;
          display: inline-block; text-align: center; line-height: 12px;
          font-size: 10px; font-weight: 700; color: #fff; position: relative; }
+  .dot.pulse { box-shadow: 0 0 10px currentColor; }
+  .dot.pulse::before { content: ""; position: absolute; inset: -6px; border-radius: 50%;
+                      border: 2px solid currentColor; opacity: .7;
+                      animation: ping 2s ease-out 1s infinite; }
   .dot.pulse::after { content: ""; position: absolute; inset: -6px; border-radius: 50%;
                       border: 2px solid currentColor; opacity: .7;
                       animation: ping 2s ease-out infinite; }
   @keyframes ping { 0% { transform: scale(.6); opacity: .8; }
                     100% { transform: scale(1.9); opacity: 0; } }
   .dot.done { opacity: .45; }
-  .unit-dot { width: 18px; height: 18px; border-radius: 4px; border: 2px solid #fff;
+  .unit-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #fff;
               display: inline-block; text-align: center; line-height: 14px;
               font-size: 11px; font-weight: 700; color: #fff; }
+  .unit-wrap { position: relative; display: inline-block; width: 20px; height: 20px; }
+  .unit-chev { position: absolute; inset: 0;
+               clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%);
+               transform: rotate(var(--hdg, 0deg));
+               filter: drop-shadow(0 0 2px rgba(255,255,255,.8)); }
+  .unit-letter { position: absolute; inset: 0; display: flex; align-items: center;
+                 justify-content: center; font-size: 9px; font-weight: 700; color: #fff;
+                 padding-top: 5px; }
+  @media (prefers-reduced-motion: reduce) {
+    .cam-scanbeam, .dot.pulse::before, .dot.pulse::after,
+    .live-dot, .tick-dot, .rec-dot { animation: none; }
+  }
   @media (max-width: 900px) {
     #layout { flex-direction: column; }
     #side { flex-basis: auto; }
@@ -155,13 +259,17 @@
     against the greedy baseline on the same scenario — or inject an event and watch the
     EOC replan.</p>
   </div>
-  <div class="tag">Spacelys<br><b>Seed 0 · 6 incidents</b><br>Downtown San Antonio</div>
+  <div class="tag">Spacelys<br><b>Seed 0 · 6 incidents</b><br>Downtown San Antonio<br><span id="zulu">ZULU --:--:--</span></div>
 </header>
 
 <div id="layout">
   <div id="map-col">
-    <div id="map"></div>
-    <div id="controls">
+    <div id="map-wrap">
+      <div id="map"></div>
+      <div class="map-overlay map-grid"></div>
+      <div class="map-overlay map-vignette"></div>
+    </div>
+    <div id="controls" data-augmented-ui="tl-clip br-clip exe">
       <button id="play">▶ Play</button>
       <input id="tick" type="range" min="0" max="0" value="0" step="1">
       <span id="clock">t = 0:00</span>
@@ -180,15 +288,16 @@
       </label>
     </div>
     <div id="status"></div>
+    <div id="ticker"><span class="tick-label">EVENT LOG</span><span class="tick-dot"></span><span id="tick-text">—</span></div>
   </div>
 
   <div id="side">
-    <div class="card">
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>EOC board — live telemetry<span id="board-live" class="live-dot" style="display:none"></span></h2>
       <div id="metrics"><p>Loading replay…</p></div>
     </div>
 
-    <div class="card">
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>Inject event</h2>
       <p style="margin:0 0 8px;color:var(--dim)">Each button switches playback to a
       pre-computed branch of this same run, with the event injected through the sim
@@ -203,29 +312,36 @@
       <button id="reset-branch">Reset to base replay</button>
     </div>
 
-    <div class="card">
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>Event feed</h2>
       <ul id="feed"><li class="empty">No events yet.</li></ul>
     </div>
 
-    <div class="card">
-      <h2>Drone camera <span id="cam-live">● LIVE</span></h2>
-      <div id="cam-wrap"><div id="cam-map"></div></div>
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Drone camera <span id="cam-live"><span class="rec-dot"></span>REC&nbsp;<span id="cam-tc">TC 00:00</span></span></h2>
+      <div id="cam-wrap">
+        <div id="cam-map"></div>
+        <div class="cam-crosshair"></div>
+        <div class="cam-scanbeam"></div>
+        <div class="cam-telemetry" id="cam-telem">— STANDBY — NO DRONE AIRBORNE</div>
+      </div>
       <div id="cam-readout">No drone airborne.</div>
       <p><span class="sim-label">SIMULATED DRONE CAMERA</span> — synthetic top-down
       aerial view of the active drone's target area. Not a live feed.</p>
     </div>
 
-    <div class="card" id="incidents">
+    <div class="card" id="incidents" data-augmented-ui="tl-clip br-clip exe">
       <h2>Incidents</h2>
+      <div class="inc-scroll">
       <table>
         <thead><tr><th>ID</th><th>Type</th><th>Sev</th><th>Status</th>
         <th>Response</th><th>Survey</th></tr></thead>
         <tbody id="inc-body"><tr><td colspan="6">—</td></tr></tbody>
       </table>
+      </div>
     </div>
 
-    <div class="card" id="city-cams">
+    <div class="card" id="city-cams" data-augmented-ui="tl-clip br-clip exe">
       <h2>City cameras — demo layer</h2>
       <p><span class="demo-label">DEMO ONLY</span> — public highway cameras, never
       eval inputs. TxDOT cameras are refreshing still images (every 1–5 min),
@@ -242,15 +358,18 @@
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.marker.slideto@0.2.0/Leaflet.Marker.SlideTo.js"></script>
 <script>
 const CENTER = [29.43, -98.49];
 const map = L.map("map").setView(CENTER, 14);
-// OSM standard tiles: CARTO dark_all now requires an API key (watermarked
-// "API KEY REQUIRED" across the map as of Dec 2026), so the dark tiles are
-// unusable without an account. OSM standard stays fully readable inside
-// the dark console frame and needs no key.
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-  { maxZoom: 19, attribution: "&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors" }).addTo(map);
+// Esri World Dark Gray Canvas (raster, keyless): the dark basemap is what
+// makes the console read as futuristic — light OSM tiles inside a dark
+// frame read as plain. Tile order is {z}/{y}/{x} — y before x. Max native
+// zoom 16; Leaflet upscales beyond it. CARTO dark_all is out (needs an API
+// key since Aug 2026); Stadia/MapTiler/Jawg/TomTom all need keys too.
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 16, maxNativeZoom: 16,
+    attribution: "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap contributors" }).addTo(map);
 
 const camMap = L.map("cam-map", { zoomControl: false, attributionControl: false })
   .setView(CENTER, 15);
@@ -259,9 +378,11 @@ L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/
 
 const SEV_COLOR = { 1: "#e5484d", 2: "#f76b15", 3: "#f5d90a" };
 const incMarkers = new Map(), unitMarkers = new Map(), camMarkers = new Map();
+const unitHeading = new Map(), unitTrail = new Map(), trailLines = new Map();
 let doc = null, tickIdx = 0, playing = false, timer = null;
-let prevSnap = null, curSnap = null, blendT0 = 0, smoothBlend = false;
+let prevSnap = null, curSnap = null;
 let branch = null, bridgeLine = null, loading = false;
+let lastTickIdx = -1;
 const baseMetrics = {};   // policy -> final metrics of the base replay
 const ALERT_KINDS = new Set(["event", "roads_closed", "weather", "casualties_updated", "no_route"]);
 
@@ -270,7 +391,16 @@ function fmtT(s) {
   return m + ":" + String(sec).padStart(2, "0");
 }
 function fmtResp(s) { return s === null || s === undefined ? "—" : Math.round(s) + "s"; }
-function lerp(a, b, k) { return a + (b - a) * k; }
+
+// Heading (degrees, 0 = north) from one replay position to the next.
+function bearing(a, b) {
+  const dLon = (b.lon - a.lon) * Math.PI / 180;
+  const lat1 = a.lat * Math.PI / 180, lat2 = b.lat * Math.PI / 180;
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) -
+            Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
 
 function incIcon(inc) {
   const color = SEV_COLOR[inc.severity] || "#888";
@@ -280,23 +410,27 @@ function incIcon(inc) {
   return L.divIcon({ className: "", iconSize: [16, 16], iconAnchor: [8, 8],
     html: `<span class="${cls}" style="background:${color};color:${color};${ring}"></span>` });
 }
-function unitIcon(u) {
+function unitColor(u) {
+  if (u.kind === "drone") return u.status === "on_scene" ? "#3fb950" : "#58a6ff";
+  return u.status === "on_scene" ? "#3fb950"
+       : u.status === "returning" ? "#9fb0c0" : "#1f6feb";
+}
+function unitIcon(u, hdg) {
+  const col = unitColor(u);
   if (u.kind === "drone") {
-    const col = u.status === "on_scene" ? "#3fb950" : "#58a6ff";
     return L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
-      html: `<span class="unit-dot" style="background:${col};border-radius:50%">D</span>` });
+      html: `<span class="unit-dot" style="background:${col}">D</span>` });
   }
   const letter = u.kind === "medic" ? "M" : "E";
-  const col = u.status === "on_scene" ? "#3fb950"
-            : u.status === "returning" ? "#9fb0c0" : "#1f6feb";
-  return L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
-    html: `<span class="unit-dot" style="background:${col}">${letter}</span>` });
+  return L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
+    html: `<span class="unit-wrap"><span class="unit-chev" style="--hdg:${Math.round(hdg || 0)}deg;background:${col}"></span><span class="unit-letter">${letter}</span></span>` });
 }
 
 // Animated number: tween the displayed value toward the target.
+// ~20-line requestAnimationFrame counter (no CountUp.js dependency).
 function tweenNum(el, target, fmt) {
   if (target === null || target === undefined) { el.textContent = "—"; el.dataset.v = ""; return; }
-  const from = el.dataset.v === "" || el.dataset.v === undefined ? target : parseFloat(el.dataset.v);
+  const from = el.dataset.v === "" || el.dataset.v === undefined ? 0 : parseFloat(el.dataset.v);
   el.dataset.v = String(target);
   if (el._tween) cancelAnimationFrame(el._tween);
   const t0 = performance.now(), dur = 220;
@@ -371,12 +505,20 @@ function renderFeed() {
   feed.scrollTop = feed.scrollHeight;
 }
 
+function renderTicker() {
+  if (!doc || !curSnap) return;
+  const items = (doc.events || []).filter(e => e.t <= curSnap.t);
+  const last = items[items.length - 1];
+  document.getElementById("tick-text").textContent = last
+    ? `T+${fmtT(last.t)} · ${last.text}`
+    : "No events yet — inject one and watch the EOC replan.";
+}
+
 function render(i) {
   if (!doc) return;
   tickIdx = Math.max(0, Math.min(i, doc.ticks.length - 1));
   prevSnap = curSnap;
   curSnap = doc.ticks[tickIdx];
-  blendT0 = performance.now();
   const snap = curSnap;
   document.getElementById("tick").value = tickIdx;
   document.getElementById("clock").textContent =
@@ -392,15 +534,39 @@ function render(i) {
     mk.bindTooltip(`${inc.id} · ${inc.category} · sev ${inc.severity} · ${inc.status}` +
       (inc.surveyed ? ` · surveyed by ${inc.surveyed_by}` : ""));
   }
+  const step = tickIdx - lastTickIdx;
   for (const u of snap.units) {
     let mk = unitMarkers.get(u.id);
     if (!mk) { mk = L.marker([u.lat, u.lon]).addTo(map); unitMarkers.set(u.id, mk); }
-    mk.setIcon(unitIcon(u));
+    // Heading from the previous snapshot; chevrons point along travel.
+    const prev = prevSnap ? prevSnap.units.find(p => p.id === u.id) : null;
+    let hdg = unitHeading.get(u.id) || 0;
+    if (prev && (prev.lat !== u.lat || prev.lon !== u.lon)) hdg = bearing(prev, u);
+    unitHeading.set(u.id, hdg);
+    mk.setIcon(unitIcon(u, hdg));
+    // Glide between ticks while playing; jump on scrub/load/policy change.
+    if (playing && prev && (prev.lat !== u.lat || prev.lon !== u.lon)) {
+      mk.slideTo([u.lat, u.lon], { duration: 240 });
+    } else {
+      mk.setLatLng([u.lat, u.lon]);
+    }
+    // Short trail behind the unit (reset on scrub/load).
+    let trail = unitTrail.get(u.id);
+    if (!trail) { trail = []; unitTrail.set(u.id, trail); }
+    if (step >= 1 && step <= 16) trail.push([u.lat, u.lon]);
+    else { trail.length = 0; trail.push([u.lat, u.lon]); }
+    if (trail.length > 7) trail.shift();
+    let line = trailLines.get(u.id);
+    if (!line) {
+      line = L.polyline(trail, { color: unitColor(u), weight: 2, opacity: 0.45 }).addTo(map);
+      trailLines.set(u.id, line);
+    } else line.setLatLngs(trail);
     mk.bindTooltip(`${u.id} · ${u.kind} · ${u.status}` +
       (u.incident_id ? ` → ${u.incident_id}` : "") +
       (u.battery_s !== null && u.battery_s !== undefined
         ? ` · battery ${Math.round(u.battery_s / 15)}%` : ""));
   }
+  lastTickIdx = tickIdx;
   document.getElementById("inc-body").innerHTML = snap.incidents.map(inc =>
     `<tr><td>${inc.id}</td><td>${inc.category}</td><td>${inc.severity}</td>` +
     `<td>${inc.status}</td><td>${fmtResp(inc.response_s)}</td>` +
@@ -411,6 +577,8 @@ function render(i) {
     (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
   const readout = document.getElementById("cam-readout");
   document.getElementById("cam-live").classList.toggle("on", !!drone);
+  document.getElementById("cam-tc").textContent = "TC " + fmtT(snap.t);
+  const telem = document.getElementById("cam-telem");
   camMarkers.forEach(m => camMap.removeLayer(m));
   camMarkers.clear();
   if (drone) {
@@ -437,31 +605,17 @@ function render(i) {
     readout.innerHTML = `<b>${drone.id}</b> · ${drone.status} · battery ${batt} · T+${fmtT(snap.t)}` +
       (target ? ` · over <b>${target.id}</b> (${target.category}, sev ${target.severity})` +
         (target.surveyed ? ` · <b>survey complete</b> (${target.surveyed_by})` : " · surveying…") : "");
+    const hdg = unitHeading.get(drone.id) || 0;
+    telem.textContent = `LAT ${drone.lat.toFixed(4)}  LON ${drone.lon.toFixed(4)}  ` +
+      `HDG ${String(Math.round(hdg)).padStart(3, "0")}°  BATT ${batt}  ${drone.status.toUpperCase()}`;
   } else {
     readout.textContent = "No drone airborne.";
+    telem.textContent = "— STANDBY — NO DRONE AIRBORNE";
   }
   renderMetrics();
   renderFeed();
+  renderTicker();
 }
-
-// Smooth unit movement: interpolate marker positions between the last two
-// snapshots while playing (small steps only — at 16x the jump is the data).
-function animatePositions(now) {
-  if (doc && curSnap) {
-    const k = (playing && smoothBlend && prevSnap)
-      ? Math.min(1, (now - blendT0) / 250) : 1;
-    const prevById = new Map((prevSnap ? prevSnap.units : []).map(u => [u.id, u]));
-    for (const u of curSnap.units) {
-      const mk = unitMarkers.get(u.id);
-      if (!mk) continue;
-      const p = prevById.get(u.id);
-      if (p && k < 1) mk.setLatLng([lerp(p.lat, u.lat, k), lerp(p.lon, u.lon, k)]);
-      else mk.setLatLng([u.lat, u.lon]);
-    }
-  }
-  requestAnimationFrame(animatePositions);
-}
-requestAnimationFrame(animatePositions);
 
 function showBridgeLine() {
   if (bridgeLine) { map.removeLayer(bridgeLine); bridgeLine = null; }
@@ -516,6 +670,8 @@ async function loadReplay(policy, branchName) {
   document.getElementById("tick").max = doc.ticks.length - 1;
   incMarkers.forEach(m => map.removeLayer(m)); incMarkers.clear();
   unitMarkers.forEach(m => map.removeLayer(m)); unitMarkers.clear();
+  trailLines.forEach(l => map.removeLayer(l)); trailLines.clear();
+  unitTrail.clear(); unitHeading.clear(); lastTickIdx = -1;
   tickIdx = 0;
   prevSnap = null; curSnap = null;
   showBridgeLine();
@@ -534,7 +690,6 @@ function setPlaying(on) {
     timer = setInterval(() => {
       const step = parseInt(document.getElementById("speed").value, 10) / 4;
       const adv = Math.max(1, Math.round(step));
-      smoothBlend = adv <= 4;
       const next = tickIdx + adv;
       if (next >= doc.ticks.length - 1) { render(doc.ticks.length - 1); setPlaying(false); }
       else render(next);
@@ -591,6 +746,14 @@ document.addEventListener("keydown", e => {
     setPlaying(!playing);
   }
 });
+
+// Ticking Zulu clock in the header.
+function tickZulu() {
+  const el = document.getElementById("zulu");
+  if (el) el.textContent = "ZULU " + new Date().toISOString().substr(11, 8);
+}
+tickZulu();
+setInterval(tickZulu, 1000);
 
 loadReplay("agents", null);
 </script>
