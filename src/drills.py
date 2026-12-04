@@ -7,8 +7,8 @@ No new features: drills only configure the existing sim/harness
 (fleet composition, drone availability, one injected event).
 
 Drills:
-- station-closed: SAFD Station 3 closed for the whole run (ENG-03 +
-  MED-03 unavailable). Drones unaffected -- they are based at Stations 1
+- station-closed: SAFD Station 3 closed for the whole run (ENG-02 +
+  MED-02 unavailable). Drones unaffected -- they are based at Stations 1
   and 6, and a closed station elsewhere does not ground them.
 - no-drones: both drone recon units grounded (with_drones=False). The
   fleet is ground-only; parity holds because neither policy gets drones.
@@ -43,7 +43,7 @@ BRIDGE_TICK = 60
 DRILLS = {
     "station-closed": {
         "description": f"{CLOSED_STATION} closed for the whole run "
-                       "(ENG-03 + MED-03 unavailable); drones unaffected.",
+                       "(ENG-02 + MED-02 unavailable); drones unaffected.",
         "fleet_kwargs": {"exclude_stations": (CLOSED_STATION,)},
         "with_drones": True,
         "extra_events_kind": None,

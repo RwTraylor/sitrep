@@ -141,10 +141,10 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   keeps the current branch. **Look + feel pass** (Ricket: "Looks very
   plain"): dark mission-console styling per `STYLE.md` (orbital
   blues/graphite, #57E6FF sparingly), Spacelys v1 mark in the header
-  (`frontend/assets/spacelys-mark.png`, never redrawn), live-ticking
+  (`frontend/assets/spacelys-icon-v1.webp`, never redrawn), live-ticking
   EOC telemetry with animated number transitions, smoothly
   interpolated unit movement, pulsing incident markers, drone camera
-  with LIVE badge. Map tiles are OSM standard — CARTO dark_all now
+  with LIVE badge. Map tiles are Esri World Dark Gray Canvas (keyless) — CARTO dark_all now
   requires an API key (watermarked "API KEY REQUIRED" without one),
   so the dark tiles are unusable without an account; the map stays
   fully readable inside the dark console frame.
@@ -173,7 +173,8 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   figure stays retired. (`evals/day4-50.json`)
 - **Failure drills** (`src/drills.py`, `run_eval.py --drill`): three
   bounded degraded-condition evals, 50 seeds each, both policies.
-  **Station-closed** (SAFD Station 3 shut the whole run, 14 units):
+  **Station-closed** (SAFD Station 3 shut the whole run — 2 of the 14
+  ground units unavailable, 12 remain):
   baseline 225.8s / agents 214.1s — **5.2% faster, +3.7 pp ≤300s**,
   23/27/0; the edge *grows* when the fleet is thinner, and the tail
   blows out (p95 465 → 620 baseline, 595 agents). **No-drones** (both
@@ -189,6 +190,21 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   paired comparisons); coverage ≤480s is +0.0 pp everywhere — the edge
   lives in the ≤300s band. Drones across all four evals: 1,591
   dispatches, 1,562 surveys, **0 low-battery RTBs**.
+- **Polish pass (Dec 4, submission-surface audit fixes):** the live page
+  now shows the 50-seed thesis panel (seed-0 board footnote labeled as a
+  single-scenario demo replay), links repo/README/evals, reorders the
+  demo above the video wall on phones, gives the drone panel a real
+  standby state, adds loading skeletons + a Leaflet-CDN failure message,
+  and replaces the developer-facing replay failure copy with a retry
+  button. The four cited eval JSONs (`evals/day4-50.json` + 3 drills)
+  are force-added to the repo (evals/ is otherwise gitignored) so the
+  page's eval links resolve. README/DEPLOY.md now cite the v1 icon
+  (`spacelys-icon-v1.webp`) and Esri Dark Gray Canvas tiles; `drills.py`
+  names Station 3's units ENG-02/MED-02. The "117 live road cameras"
+  total was re-verified live on opencam.live Dec 4 (the per-road list is
+  the busiest roads, not an exhaustive sum); all six embedded frame IDs
+  verified resolving as JPEGs. **Tests: 253 passing** (241 + 12 new in
+  `tests/test_frontend.py` pinning the polish fixes).
 - **Tests: 241 passing** (91 → 241, +150, 0 skipped, no placeholders):
   new `tests/test_drills.py` (15), `tests/test_frontend.py` (41,
   replay-JSON schema + snapshot contracts), `tests/test_scenarios.py`
@@ -246,10 +262,13 @@ video; no HLS/RTSP stream was verified for any source.** Nothing here
 is a drone or incident-scene feed — highway cameras only. Usable as a
 demo "city cameras" layer only; **never as eval inputs**.
 
-- **opencam.live — San Antonio: 117 live road cameras** (I-35: 33,
+- **opencam.live — San Antonio: 117 live road cameras** (total per
+  opencam.live, verified Dec 4, 2026; busiest roads I-35: 33,
   I-10: 29, I-37: 14, US 281: 9, US 90: 8, SH 151: 5, SH 16: 1),
   free, no account — https://opencam.live/traffic-cameras/texas/san-antonio
-- One frame URL verified resolving as a real 704×480 image:
+- All six frame URLs embedded in the frontend's traffic-cam wall were
+  verified resolving as real images on Dec 4, 2026 (the US 281 at Olmos
+  frame was the one verified on Dec 2):
   https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal
   (US 281 at Olmos)
 - TxDOT TransGuide official San Antonio cameras (public, no login;

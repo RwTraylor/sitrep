@@ -168,3 +168,130 @@ def test_event_feed_entries_have_text():
         assert set(entry) == {"t", "tick", "kind", "text"}
         assert entry["text"]
         assert entry["t"] == entry["tick"] * 5
+
+
+# --- Polish pass (Dec 4, 2026): audit-gap fixes pinned here. ---
+
+def _index_html():
+    return open(os.path.join(FRONTEND, "index.html"), encoding="utf-8").read()
+
+
+def _readme():
+    return open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+
+
+def test_results_panel_carries_50_seed_numbers():
+    # Gap 1: the demo page must show the measured thesis, not just the
+    # seed-0 replay. All five headline figures, verbatim.
+    html = _index_html()
+    assert "50 seeded runs" in html
+    assert "197.2s vs 206.9s" in html
+    assert "4.7% faster" in html
+    assert "79.0% → 81.7%" in html
+    assert "294 / 300" in html
+    assert "253 tests passing" in html
+
+
+def test_board_footnote_labels_seed0_as_demo_replay():
+    # Gap 1: the EOC board footnote must not read as the measured claim.
+    html = _index_html()
+    assert "seed 0 of 50" in html
+    assert "single-scenario demo replay" in html
+    assert "Final measured outcome" not in html
+
+
+def test_demo_page_links_to_proof():
+    # Gap 2: a judge on the demo link must reach the repo, README, evals.
+    html = _index_html()
+    assert "https://github.com/RwTraylor/sitrep" in html
+    assert "https://github.com/RwTraylor/sitrep/blob/master/README.md" in html
+    assert "https://github.com/RwTraylor/sitrep/tree/master/evals" in html
+    assert "https://github.com/RwTraylor/sitrep/blob/master/evals/day4-50.json" in html
+
+
+def test_eval_jsons_linked_from_page_exist():
+    # Gap 2: the eval links must resolve to files actually in the repo
+    # (evals/ is gitignored, so these are force-added — see commit).
+    html = _index_html()
+    for name in re.findall(r"evals/([a-z0-9\-]+\.json)", html):
+        assert os.path.exists(os.path.join(ROOT, "evals", name)), name
+
+
+def test_no_developer_failure_copy_and_retry_button_present():
+    # Gap 8: judge-facing failure copy + a retry button, no CLI command.
+    html = _index_html()
+    assert "python -m src.replay" not in html
+    assert "couldn't be loaded" in html
+    assert "Retry loading replay" in html
+    assert 'id="retry-load"' in html
+
+
+def test_drone_panel_has_standby_state():
+    # Gap 4: the aerial view + LIVE wording exist only while a drone is
+    # airborne; otherwise the panel is a standby card.
+    html = _index_html()
+    assert 'id="cam-wrap" class="standby"' in html
+    assert 'id="cam-standby"' in html
+    assert "STANDBY — NO DRONE AIRBORNE" in html
+    assert "camStandby" in html
+
+
+def test_no_drones_finding_on_page():
+    # Gap 9: the sharpest architecture finding is visible on the demo.
+    html = _index_html()
+    assert "No-drones drill" in html
+    assert "0.0%" in html
+    assert "drone survey loop" in html
+
+
+def test_loading_skeletons_and_leaflet_guard_present():
+    # Gap 5: first paint never reads as blank; a dead Leaflet CDN gets a
+    # clear message instead of a silent death.
+    html = _index_html()
+    assert html.count('class="map-skel"') == 3
+    assert "Loading map…" in html
+    assert "Loading replay…" in html
+    assert 'typeof L === "undefined"' in html
+    assert "map library failed to load" in html
+    assert "<noscript>" in html
+
+
+def test_mobile_reorder_puts_demo_before_wall():
+    # Gap 3: on phone widths the map/controls/board come before the wall.
+    html = _index_html()
+    assert "#layout { order: 1; }" in html
+    assert "#wall { order: 2; }" in html
+
+
+def test_docs_cite_v1_icon_and_esri_tiles():
+    # Gap 6: no retired mark, no wrong tile source, in shipped docs.
+    readme = _readme()
+    deploy = open(os.path.join(FRONTEND, "DEPLOY.md"), encoding="utf-8").read()
+    assert "spacelys-icon-v1.webp" in readme
+    assert "spacelys-mark.png" not in readme
+    assert "spacelys-mark.png" not in deploy
+    assert "Esri World Dark Gray Canvas" in readme
+    assert "OSM standard" not in readme
+    assert "tile.openstreetmap.org" not in deploy
+    assert "Esri World Dark Gray Canvas" in deploy
+
+
+def test_drills_names_station3_units_correctly():
+    # Gap 6: Station 3 (2nd in STATIONS order) is ENG-02/MED-02.
+    # The wrong string stays only inside the gitignored run record.
+    src = open(os.path.join(ROOT, "src", "drills.py"),
+               encoding="utf-8").read()
+    assert "ENG-02 + MED-02" in src
+    assert "ENG-03" not in src
+    assert "MED-03" not in src
+
+
+def test_camera_count_claim_is_reconciled():
+    # Gap 7: 117 is the opencam.live total (verified Dec 4, 2026); the
+    # per-road list is the busiest roads, not an exhaustive sum.
+    html = _index_html()
+    assert "117 live road cameras" in html
+    assert "busiest roads I-35: 33, I-10: 29, I-37: 14" in html
+    readme = _readme()
+    assert "117 live road cameras" in readme
+    assert "verified Dec 4, 2026" in readme

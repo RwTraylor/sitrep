@@ -12,7 +12,7 @@ for this project — do not create one.
   Deploy from a branch → master → / (root)).
 - The playable page is `frontend/index.html` plus its replay JSONs
   (`frontend/replay-seed0-*.json`, 8 files) and the Spacelys mark
-  (`frontend/assets/spacelys-mark.png`).
+  (`frontend/assets/spacelys-icon-v1.webp`).
 - `frontend/.nojekyll` is present so Pages serves the underscore-free
   static files as-is (no Jekyll processing).
 
@@ -48,7 +48,7 @@ for f in index.html replay-seed0-agents.json replay-seed0-baseline.json \
   replay-seed0-agents-bridge.json replay-seed0-agents-casualties.json \
   replay-seed0-agents-weather.json replay-seed0-baseline-bridge.json \
   replay-seed0-baseline-casualties.json replay-seed0-baseline-weather.json \
-  assets/spacelys-mark.png; do
+  assets/spacelys-icon-v1.webp; do
   curl -s -o /dev/null -w "%{http_code} $f\n" \
     "https://rwtraylor.github.io/sitrep/frontend/$f"
 done
@@ -60,8 +60,11 @@ usual cause is a missing or stale replay JSON (the page shows a
 
 ## Notes
 
-- Map tiles come from tile.openstreetmap.org (no key). CARTO dark_all
+- Map tiles are Esri World Dark Gray Canvas
+  (server.arcgisonline.com, no key). CARTO dark_all
   was tried Dec 3 and requires an API key — watermarked without one —
-  so it is not used.
-- Leaflet loads from unpkg CDN. The drone camera uses Esri World
-  Imagery tiles. Both need network access; neither needs a key.
+  so it is not used. The drone camera and satellite overview use Esri
+  World Imagery tiles.
+- Leaflet loads from unpkg CDN. If that CDN fails, the page shows a
+  clear message instead of a blank map (see `index.html` — the script
+  checks for `L` before building the maps).
