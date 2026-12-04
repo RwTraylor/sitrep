@@ -237,6 +237,39 @@
   .unit-letter { position: absolute; inset: 0; display: flex; align-items: center;
                  justify-content: center; font-size: 9px; font-weight: 700; color: #fff;
                  padding-top: 5px; }
+  /* Video wall: the EOC front screen — several views, one incident picture.
+     Sat overview + traffic-cam stills + unit roster + severity-ordered queue
+     sit above the operator console (main map + side cards). Stacks on phone. */
+  #wall { padding: 10px 10px 0; }
+  .wall-head { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .wall-head .wall-title { font-family: var(--font-display); font-size: 14px;
+                           letter-spacing: 2px; color: var(--bright); font-weight: 700; }
+  .wall-head .wall-title span { color: var(--cyan); }
+  .wall-head .wall-sub { font-size: 12px; color: var(--dim); }
+  .wall-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+  #sat-wrap { position: relative; }
+  #sat-map { height: 260px; border: 1px solid var(--graphite); border-radius: 4px; }
+  .wall-note { font-size: 12px; color: var(--dim); margin: 8px 0 0; line-height: 1.5; }
+  .wall-note b { color: var(--cyan); }
+  .cam-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cam-cell { margin: 0; position: relative; min-width: 0; }
+  .cam-cell img { display: block; width: 100%; aspect-ratio: 704 / 480; object-fit: cover;
+                  border: 1px solid var(--graphite); border-radius: 4px;
+                  background: var(--field); }
+  .cam-cell figcaption { font-family: var(--font-data); font-size: 11px; color: var(--dim);
+                         margin-top: 3px; white-space: nowrap; overflow: hidden;
+                         text-overflow: ellipsis; }
+  .still-badge { position: absolute; top: 5px; left: 5px; font-family: var(--font-data);
+                 font-size: 10px; letter-spacing: 1px; color: var(--bright);
+                 background: rgba(2,6,16,.7); padding: 2px 5px; border-radius: 3px;
+                 border: 1px solid var(--hairline); }
+  .roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+                 gap: 8px; }
+  .unit-card { border: 1px solid var(--hairline); border-radius: 6px; padding: 7px 9px;
+               background: rgba(255,255,255,.02); font-family: var(--font-data);
+               font-size: 12px; line-height: 1.55; color: var(--silver); min-width: 0; }
+  .unit-card .u-id { font-family: var(--font-label); font-weight: 700; font-size: 14px;
+                     color: var(--bright); letter-spacing: 1px; }
   @media (prefers-reduced-motion: reduce) {
     .cam-scanbeam, .dot.pulse::before, .dot.pulse::after,
     .live-dot, .tick-dot, .rec-dot { animation: none; }
@@ -245,6 +278,9 @@
     #layout { flex-direction: column; }
     #side { flex-basis: auto; }
     header .tag { display: none; }
+    .wall-grid { grid-template-columns: 1fr; }
+    .cam-grid { grid-template-columns: repeat(2, 1fr); }
+    #sat-map { height: 220px; }
   }
 </style>
 </head>
@@ -261,6 +297,55 @@
   </div>
   <div class="tag">Spacelys<br><b>Seed 0 · 6 incidents</b><br>Downtown San Antonio<br><span id="zulu">ZULU --:--:--</span></div>
 </header>
+
+<section id="wall">
+  <div class="wall-head">
+    <span class="wall-title">VIDEO WALL <span>// OPERATIONS OVERVIEW</span></span>
+    <span class="wall-sub">Several views, one incident picture — the EOC front screen.</span>
+  </div>
+  <div class="wall-grid">
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Satellite overview — synced</h2>
+      <div id="sat-wrap">
+        <div id="sat-map"></div>
+        <div class="cam-crosshair"></div>
+      </div>
+      <p class="wall-note">Follows the main map's center. Esri World Imagery.</p>
+    </div>
+
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Traffic cams — still images, demo only</h2>
+      <div class="cam-grid">
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/R56lt-CwWZJ?size=normal" src="https://opencam.live/api/cctv/frame/R56lt-CwWZJ?size=normal" alt="IH 35 at Laredo" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>IH 35 at Laredo</figcaption></figure>
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/qBzWhHE5IMy?size=normal" src="https://opencam.live/api/cctv/frame/qBzWhHE5IMy?size=normal" alt="IH 10 at Callaghan East" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>IH 10 at Callaghan East</figcaption></figure>
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/boI6EyNHjS1?size=normal" src="https://opencam.live/api/cctv/frame/boI6EyNHjS1?size=normal" alt="IH 37 at SouthCross" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>IH 37 at SouthCross</figcaption></figure>
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/KLvdp7HwMH_?size=normal" src="https://opencam.live/api/cctv/frame/KLvdp7HwMH_?size=normal" alt="US 281 at Devine" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>US 281 at Devine</figcaption></figure>
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/OvQsRcO68Cf?size=normal" src="https://opencam.live/api/cctv/frame/OvQsRcO68Cf?size=normal" alt="IH 10 at Probandt" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>IH 10 at Probandt</figcaption></figure>
+        <figure class="cam-cell"><img data-base="https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal" src="https://opencam.live/api/cctv/frame/cp8A1RAUzzO?size=normal" alt="US 281 at Olmos" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('.cam-cell').style.display='none'"><span class="still-badge">STILL</span><figcaption>US 281 at Olmos</figcaption></figure>
+      </div>
+      <p class="wall-note"><b>TRAFFIC CAMS — STILL IMAGES, DEMO ONLY.</b> Public TxDOT highway
+      cameras via opencam.live. Refreshing stills (every 1–5 min), not video —
+      never eval inputs. Stills refresh on this page every 5 minutes; a frame
+      that fails to load hides itself.</p>
+    </div>
+
+    <div class="card" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Unit roster</h2>
+      <div id="roster" class="roster-grid"><p style="color:var(--dim);margin:0">Loading replay…</p></div>
+    </div>
+
+    <div class="card" id="incidents" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Incident queue — by severity</h2>
+      <div class="inc-scroll">
+      <table>
+        <thead><tr><th>ID</th><th>Type</th><th>Sev</th><th>Status</th>
+        <th>Response</th><th>Survey</th></tr></thead>
+        <tbody id="inc-body"><tr><td colspan="6">—</td></tr></tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+</section>
 
 <div id="layout">
   <div id="map-col">
@@ -330,17 +415,6 @@
       aerial view of the active drone's target area. Not a live feed.</p>
     </div>
 
-    <div class="card" id="incidents" data-augmented-ui="tl-clip br-clip exe">
-      <h2>Incidents</h2>
-      <div class="inc-scroll">
-      <table>
-        <thead><tr><th>ID</th><th>Type</th><th>Sev</th><th>Status</th>
-        <th>Response</th><th>Survey</th></tr></thead>
-        <tbody id="inc-body"><tr><td colspan="6">—</td></tr></tbody>
-      </table>
-      </div>
-    </div>
-
     <div class="card" id="city-cams" data-augmented-ui="tl-clip br-clip exe">
       <h2>City cameras — demo layer</h2>
       <p><span class="demo-label">DEMO ONLY</span> — public highway cameras, never
@@ -375,6 +449,15 @@ const camMap = L.map("cam-map", { zoomControl: false, attributionControl: false 
   .setView(CENTER, 15);
 L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
   { maxZoom: 19, attribution: "Esri World Imagery" }).addTo(camMap);
+
+// Video-wall satellite overview: second imagery map, follows the main map's
+// center one-way (never syncs back, so no feedback loop). Tile verified 200
+// (256x256 JPEG) before this pass shipped.
+const satMap = L.map("sat-map", { zoomControl: false, attributionControl: false })
+  .setView(CENTER, 13);
+L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 19, attribution: "Esri World Imagery" }).addTo(satMap);
+map.on("moveend", () => satMap.setView(map.getCenter(), 13, { animate: false }));
 
 const SEV_COLOR = { 1: "#e5484d", 2: "#f76b15", 3: "#f5d90a" };
 const incMarkers = new Map(), unitMarkers = new Map(), camMarkers = new Map();
@@ -442,8 +525,39 @@ function tweenNum(el, target, fmt) {
   el._tween = requestAnimationFrame(step);
 }
 
-function liveMetrics(snap) {
-  const incs = snap.incidents;
+// Straight-line distance in km between two replay positions (haversine).
+// Used only for the roster's "distance to assignment" — real geometry from
+// the replay, never an invented ETA.
+function haversineKm(a, b) {
+  const R = 6371, dLat = (b.lat - a.lat) * Math.PI / 180;
+  const dLon = (b.lon - a.lon) * Math.PI / 180;
+  const la1 = a.lat * Math.PI / 180, la2 = b.lat * Math.PI / 180;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(la1) * Math.cos(la2) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+// Video-wall unit roster: one card per unit from the replay snapshot —
+// status, assignment, distance to assignment while enroute, battery for drones.
+function renderRoster(snap) {
+  const box = document.getElementById("roster");
+  if (!box) return;
+  const incById = new Map(snap.incidents.map(i => [i.id, i]));
+  const statusColor = { on_scene: "#3fb950", enroute: "#57E6FF",
+                        returning: "#9fb0c0", idle: "#9fb0c0" };
+  box.innerHTML = snap.units.map(u => {
+    const target = u.incident_id ? incById.get(u.incident_id) : null;
+    const dist = (target && u.status === "enroute")
+      ? ` &middot; ${haversineKm(u, target).toFixed(1)} km to ${target.id}` : "";
+    const batt = (u.kind === "drone" && u.battery_s !== null && u.battery_s !== undefined)
+      ? ` &middot; batt ${Math.round(u.battery_s / 15)}%` : "";
+    const asg = u.incident_id ? `&rarr; ${u.incident_id}` : " &middot; unassigned";
+    return `<div class="unit-card"><div class="u-id">${u.id}</div>` +
+      `<div>${u.kind.toUpperCase()} &middot; <span style="color:${statusColor[u.status] || "#9fb0c0"}">${u.status.replace("_", " ")}</span></div>` +
+      `<div>${asg}${dist}${batt}</div></div>`;
+  }).join("");
+}
+
+function liveMetrics(snap) {  const incs = snap.incidents;
   const resp = incs.filter(i => i.response_s !== null && i.response_s !== undefined);
   const mean = resp.length ? resp.reduce((a, i) => a + i.response_s, 0) / resp.length : null;
   const cov = lim => incs.length ? resp.filter(i => i.response_s <= lim).length / incs.length : null;
@@ -567,11 +681,15 @@ function render(i) {
         ? ` · battery ${Math.round(u.battery_s / 15)}%` : ""));
   }
   lastTickIdx = tickIdx;
-  document.getElementById("inc-body").innerHTML = snap.incidents.map(inc =>
+  // Incident queue: severity first (1 = worst), then fastest response.
+  const sorted = [...snap.incidents].sort((a, b) => a.severity - b.severity ||
+    (a.response_s ?? 1e9) - (b.response_s ?? 1e9));
+  document.getElementById("inc-body").innerHTML = sorted.map(inc =>
     `<tr><td>${inc.id}</td><td>${inc.category}</td><td>${inc.severity}</td>` +
     `<td>${inc.status}</td><td>${fmtResp(inc.response_s)}</td>` +
     `<td>${inc.surveyed ? "✓ " + inc.surveyed_by : "—"}</td></tr>`).join("") ||
     `<tr><td colspan="6">No incidents yet.</td></tr>`;
+  renderRoster(snap);
 
   const drone = snap.units.find(u => u.kind === "drone" &&
     (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
@@ -754,6 +872,17 @@ function tickZulu() {
 }
 tickZulu();
 setInterval(tickZulu, 1000);
+
+// Traffic-cam stills refresh every 5 minutes (cache-buster param verified
+// tolerated by the opencam.live frame API). A still that fails hides itself
+// via its onerror handler; the wall never shows a broken image.
+function refreshCams() {
+  const t = Date.now();
+  document.querySelectorAll(".cam-cell img").forEach(img => {
+    img.src = img.dataset.base + "&t=" + t;
+  });
+}
+setInterval(refreshCams, 5 * 60 * 1000);
 
 loadReplay("agents", null);
 </script>
