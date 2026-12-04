@@ -52,6 +52,21 @@ def dispatch_nearest_drone(world, incident):
     return None
 
 
+def dispatch_flock(world, incident):
+    """Send BOTH drones as one tasked group to an incident (flock mode).
+    Returns the list of drones, or None when no flock can form: flock
+    mode off, incident already surveyed or already tasked, or fewer than
+    two drones free. Callers fall back to dispatch_nearest_drone, so an
+    incident never goes unsurveilled for want of a second drone -- and
+    the greedy baseline gets the same flock dispatch as the coordinated
+    team (parity: it flies the flock, it just never acts on surveys)."""
+    if not getattr(world, "flock_mode", False):
+        return None
+    if incident.surveyed or incident_has_drone(world, incident):
+        return None
+    return world.dispatch_flock(incident)
+
+
 class Policy:
     name = "base"
 
@@ -81,7 +96,10 @@ class GreedyBaseline(Policy):
                           and not i.surveyed]
         survey_targets.sort(key=lambda i: (i.severity, i.created_s))
         for inc in survey_targets:
-            dispatch_nearest_drone(world, inc)
+            # Flock first (both drones, one group); single drone when no
+            # flock can form. The baseline never acts on the survey.
+            if dispatch_flock(world, inc) is None:
+                dispatch_nearest_drone(world, inc)
         # One single-source Dijkstra per idle unit, reused across all open
         # incidents -- never one Dijkstra per (unit, incident) pair.
         idle_by_kind = {}

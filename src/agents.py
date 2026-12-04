@@ -34,7 +34,7 @@ Drones are a shared capability: the baseline dispatches them too
 (policies.py). The baseline never acts on a survey, so any measured
 delta is coordination, not having drones.
 """
-from .policies import Policy, dispatch_nearest_drone
+from .policies import Policy, dispatch_flock, dispatch_nearest_drone
 from .sim import (
     INCIDENT_OPEN, INCIDENT_RESPONDING, UNIT_ENROUTE, UNIT_ON_SCENE,
 )
@@ -146,6 +146,13 @@ class ScoutAgent:
         targets.sort(key=lambda i: (i.severity, i.created_s))
         sent = []
         for inc in targets:
+            # Flock first (both drones, one group); single drone when no
+            # flock can form (one unit busy, in turnaround, or low
+            # battery) so the incident still gets eyes.
+            flock = dispatch_flock(world, inc)
+            if flock is not None:
+                sent.extend(d.id for d in flock)
+                continue
             drone = dispatch_nearest_drone(world, inc)
             if drone is not None:
                 sent.append(drone.id)

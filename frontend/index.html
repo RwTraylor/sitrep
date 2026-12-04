@@ -178,6 +178,17 @@
   #feed li .ft { color: var(--dim); margin-right: 6px; }
   #feed li.alert { border-left-color: var(--cyan); color: var(--bright); font-weight: 600; }
   #feed li.empty { color: var(--dim); border-left-color: transparent; font-family: inherit; }
+  /* Dispatcher-approval queue: same list language as the event feed —
+     pending replans with a cyan rail, approvals in cyan text. */
+  #hitl-queue { list-style: none; margin: 0; padding: 0; max-height: 190px; overflow-y: auto;
+                font-family: var(--font-data); font-size: 12px; line-height: 1.6; }
+  #hitl-queue li { padding: 2px 0 2px 8px; border-left: 2px solid var(--cyan);
+                   color: var(--silver); }
+  #hitl-queue li.empty { color: var(--dim); border-left-color: transparent; font-family: inherit; }
+  #hitl-queue li .ft { color: var(--dim); margin-right: 6px; }
+  #hitl-last { font-family: var(--font-data); font-size: 12px; color: var(--cyan);
+               margin-top: 6px; line-height: 1.5; }
+  #hitl-last:empty { display: none; }
   #cam-wrap { position: relative; }
   #cam-map { height: 220px; border: 1px solid var(--graphite); border-radius: 4px; }
   #cam-wrap::after { content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -243,6 +254,14 @@
   .unit-letter { position: absolute; inset: 0; display: flex; align-items: center;
                  justify-content: center; font-size: 9px; font-weight: 700; color: #fff;
                  padding-top: 5px; }
+  /* Shared flock marker: one badge for the grouped drones, at their
+     centroid, instead of two separate drone markers. */
+  .flock-badge { display: inline-block; font-family: var(--font-data);
+                 font-size: 11px; font-weight: 700; letter-spacing: 1px;
+                 color: var(--bright); background: rgba(2,6,16,.85);
+                 border: 1px solid var(--cyan); border-radius: 4px;
+                 padding: 3px 7px; white-space: nowrap;
+                 box-shadow: 0 0 10px rgba(87,230,255,.35); }
   /* Video wall: the EOC front screen — several views, one incident picture.
      Sat overview + traffic-cam stills + live weather + live lightning +
      unit roster + severity-ordered queue sit above the operator console
@@ -457,6 +476,18 @@
           <option value="baseline">Greedy baseline</option>
         </select>
       </label>
+      <label>Flock
+        <select id="flock">
+          <option value="off" selected>Off</option>
+          <option value="on">On</option>
+        </select>
+      </label>
+      <label>Dispatcher approval
+        <select id="hitl">
+          <option value="on" selected>On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
     </div>
     <div id="status"></div>
     <button id="retry-load">↻ Retry loading replay</button>
@@ -467,6 +498,15 @@
     <div class="card" data-augmented-ui="tl-clip br-clip exe">
       <h2>EOC board — live telemetry<span id="board-live" class="live-dot" style="display:none"></span></h2>
       <div id="metrics"><p>Loading replay…</p></div>
+    </div>
+
+    <div class="card" id="hitl-panel" data-augmented-ui="tl-clip br-clip exe">
+      <h2>Dispatcher approval — simulated</h2>
+      <p style="margin:0 0 8px;color:var(--dim)">Modeled dispatcher delay in a
+      pre-computed replay — not a live dispatcher. A replan waits in the queue
+      until its approve-at time, then executes.</p>
+      <ul id="hitl-queue"><li class="empty">No pending approvals</li></ul>
+      <div id="hitl-last"></div>
     </div>
 
     <div class="card" id="results" data-augmented-ui="tl-clip br-clip exe">
@@ -522,7 +562,7 @@
         <div class="cam-telemetry" id="cam-telem">— STANDBY — NO DRONE AIRBORNE</div>
       </div>
       <div id="cam-readout">No drone airborne.</div>
-      <p><span class="sim-label">SIMULATED DRONE CAMERA</span> — synthetic top-down
+      <p><span class="sim-label" id="cam-sim-label">SIMULATED DRONE CAMERA</span> — synthetic top-down
       aerial view of the active drone's target area. Not a live feed.</p>
     </div>
 
@@ -612,6 +652,11 @@ let doc = null, tickIdx = 0, playing = false, timer = null;
 let prevSnap = null, curSnap = null;
 let branch = null, bridgeLine = null, loading = false;
 let lastTickIdx = -1;
+let flock = false;          // Flock toggle: ON plays the flock replay variant
+let flockFallback = false;  // ON + flock file missing -> base replay shown
+let hitl = true;            // Dispatcher-approval toggle: ON plays the HITL replay variant (default ON)
+let hitlFallback = false;   // ON + HITL file missing -> standard replay shown
+const flockMarkers = new Map(); // flock_id -> shared Leaflet marker
 let camStandby = true; // matches the initial class on #cam-wrap
 const baseMetrics = {};   // policy -> final metrics of the base replay
 const ALERT_KINDS = new Set(["event", "roads_closed", "weather", "casualties_updated", "no_route"]);
@@ -654,6 +699,33 @@ function unitIcon(u, hdg) {
   const letter = u.kind === "medic" ? "M" : "E";
   return L.divIcon({ className: "", iconSize: [20, 20], iconAnchor: [10, 10],
     html: `<span class="unit-wrap"><span class="unit-chev" style="--hdg:${Math.round(hdg || 0)}deg;background:${col}"></span><span class="unit-letter">${letter}</span></span>` });
+}
+
+// Flock grouping — contract: drone snapshots carry `flock_id` (both
+// flocked drones share one id) and the replay doc carries a `flock`
+// boolean. A group only counts while >= 2 of its drones are airborne
+// (enroute/on_scene); anything else renders as single drones, so a
+// replay without flock fields is byte-for-byte today's display.
+function flockLabel(fid) {
+  const s = String(fid).toUpperCase();
+  return s.startsWith("FLOCK") ? s : "FLOCK-" + s;
+}
+function activeFlockGroups(snap) {
+  const groups = new Map();
+  for (const u of snap.units) {
+    if (u.kind !== "drone" || u.flock_id === undefined || u.flock_id === null) continue;
+    if (u.status !== "enroute" && u.status !== "on_scene") continue;
+    if (!groups.has(u.flock_id)) groups.set(u.flock_id, []);
+    groups.get(u.flock_id).push(u);
+  }
+  for (const [fid, members] of [...groups]) {
+    if (members.length < 2) groups.delete(fid);
+  }
+  return groups;
+}
+function flockIcon(fid) {
+  return L.divIcon({ className: "", iconSize: [74, 22], iconAnchor: [37, 11],
+    html: `<span class="flock-badge">${flockLabel(fid)}</span>` });
 }
 
 // Animated number: tween the displayed value toward the target.
@@ -779,6 +851,35 @@ function renderTicker() {
     : "No events yet — inject one and watch the EOC replan.";
 }
 
+// Dispatcher-approval queue — contract: each replay snapshot carries a
+// `queue` array of pending replans {id, incident_id, action,
+// approve_at_tick}; the doc's `events` array carries the approval
+// entries when a queued replan executes. A replay with no queue data
+// shows "No pending approvals" — nothing is invented. Approve-at time
+// is tick * 5s (one tick = 5 sim-seconds, same as the snapshot clock).
+function renderHitl() {
+  const box = document.getElementById("hitl-queue");
+  const last = document.getElementById("hitl-last");
+  if (!box || !doc || !curSnap) return;
+  const queue = Array.isArray(curSnap.queue) ? curSnap.queue : [];
+  if (!queue.length) {
+    box.innerHTML = `<li class="empty">No pending approvals</li>`;
+  } else {
+    box.innerHTML = queue.map(q =>
+      `<li><span class="ft">T+${fmtT((q.approve_at_tick || 0) * 5)}</span>` +
+      `<b>${q.incident_id || "—"}</b> · ${q.action || "replan"}` +
+      (q.unit_id ? ` · ${q.unit_id}` : "") +
+      `<span class="ft"> · approves tick ${q.approve_at_tick ?? "—"}</span></li>`).join("");
+  }
+  // The approval as it happens: the latest approval entry in the event
+  // feed at or before this tick (kind or text naming an approval).
+  const approved = (doc.events || []).filter(e => e.t <= curSnap.t &&
+    (/approv/i.test(e.kind || "") || /approv/i.test(e.text || "")));
+  const latest = approved[approved.length - 1];
+  if (last) last.textContent = latest
+    ? `✓ Approved T+${fmtT(latest.t)} · ${latest.text}` : "";
+}
+
 function render(i) {
   if (!doc) return;
   tickIdx = Math.max(0, Math.min(i, doc.ticks.length - 1));
@@ -800,7 +901,21 @@ function render(i) {
       (inc.surveyed ? ` · surveyed by ${inc.surveyed_by}` : ""));
   }
   const step = tickIdx - lastTickIdx;
+  const flockGroups = activeFlockGroups(snap);
+  const flockedIds = new Set();
+  for (const members of flockGroups.values()) for (const m of members) flockedIds.add(m.id);
   for (const u of snap.units) {
+    if (flockedIds.has(u.id)) {
+      // Grouped: the shared flock marker below replaces the individual
+      // drone marker (and its trail). Drop any leftovers from a tick
+      // where this drone flew solo.
+      const old = unitMarkers.get(u.id);
+      if (old) { map.removeLayer(old); unitMarkers.delete(u.id); }
+      const tl = trailLines.get(u.id);
+      if (tl) { map.removeLayer(tl); trailLines.delete(u.id); }
+      unitTrail.delete(u.id);
+      continue;
+    }
     let mk = unitMarkers.get(u.id);
     if (!mk) { mk = L.marker([u.lat, u.lon]).addTo(map); unitMarkers.set(u.id, mk); }
     // Heading from the previous snapshot; chevrons point along travel.
@@ -831,6 +946,23 @@ function render(i) {
       (u.battery_s !== null && u.battery_s !== undefined
         ? ` · battery ${Math.round(u.battery_s / 15)}%` : ""));
   }
+  // One shared marker per active flock, at the members' centroid, with
+  // the FLOCK-n badge — instead of two separate drone markers.
+  const seenFlocks = new Set();
+  for (const [fid, members] of flockGroups) {
+    seenFlocks.add(fid);
+    const lat = members.reduce((a, m) => a + m.lat, 0) / members.length;
+    const lon = members.reduce((a, m) => a + m.lon, 0) / members.length;
+    let mk = flockMarkers.get(fid);
+    if (!mk) { mk = L.marker([lat, lon]).addTo(map); flockMarkers.set(fid, mk); }
+    mk.setLatLng([lat, lon]);
+    mk.setIcon(flockIcon(fid));
+    mk.bindTooltip(`${flockLabel(fid)} · ${members.map(m => m.id).join(" + ")} · ${members[0].status}` +
+      (members[0].incident_id ? ` → ${members[0].incident_id}` : ""));
+  }
+  for (const [fid, mk] of [...flockMarkers]) {
+    if (!seenFlocks.has(fid)) { map.removeLayer(mk); flockMarkers.delete(fid); }
+  }
   lastTickIdx = tickIdx;
   // Incident queue: severity first (1 = worst), then fastest response.
   const sorted = [...snap.incidents].sort((a, b) => a.severity - b.severity ||
@@ -842,8 +974,10 @@ function render(i) {
     `<tr><td colspan="6">No incidents yet.</td></tr>`;
   renderRoster(snap);
 
-  const drone = snap.units.find(u => u.kind === "drone" &&
-    (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
+  const flockGroup = [...flockGroups.values()][0] || null;
+  const drone = flockGroup ? flockGroup[0]
+    : snap.units.find(u => u.kind === "drone" &&
+      (u.status === "enroute" || u.status === "on_scene") && u.incident_id);
   // Standby state: the aerial view + LIVE wording exist only while a
   // drone is airborne. Otherwise the panel is a standby card — never a
   // live satellite picture under a "no drone airborne" caption.
@@ -854,6 +988,10 @@ function render(i) {
   }
   const readout = document.getElementById("cam-readout");
   document.getElementById("cam-live").classList.toggle("on", !!drone);
+  // While a flock survey is active the panel is labeled FLOCK SURVEY;
+  // single-drone surveys keep today's SIMULATED DRONE CAMERA label.
+  document.getElementById("cam-sim-label").textContent =
+    flockGroup ? "FLOCK SURVEY — SIMULATED" : "SIMULATED DRONE CAMERA";
   document.getElementById("cam-tc").textContent = "TC " + fmtT(snap.t);
   const telem = document.getElementById("cam-telem");
   camMarkers.forEach(m => camMap.removeLayer(m));
@@ -865,6 +1003,14 @@ function render(i) {
     const dm = L.marker([drone.lat, drone.lon], { icon: unitIcon(drone) }).addTo(camMap);
     dm.bindTooltip(`${drone.id} · ${drone.status}`);
     camMarkers.set("drone", dm);
+    if (flockGroup) {
+      // The whole flock is the survey: show the second drone too.
+      for (const m of flockGroup.slice(1)) {
+        const fm = L.marker([m.lat, m.lon], { icon: unitIcon(m) }).addTo(camMap);
+        fm.bindTooltip(`${m.id} · ${m.status}`);
+        camMarkers.set(m.id, fm);
+      }
+    }
     if (target) {
       const tm = L.marker([target.lat, target.lon], { icon: incIcon(target) }).addTo(camMap);
       tm.bindTooltip(`${target.id} · ${target.category}`);
@@ -879,7 +1025,10 @@ function render(i) {
     }
     const batt = drone.battery_s !== null && drone.battery_s !== undefined
       ? Math.round(drone.battery_s / 15) + "%" : "—";
-    readout.innerHTML = `<b>${drone.id}</b> · ${drone.status} · battery ${batt} · T+${fmtT(snap.t)}` +
+    const who = flockGroup
+      ? `<b>${flockLabel(flockGroup[0].flock_id)}</b> · ${flockGroup.map(m => m.id).join(" + ")}`
+      : `<b>${drone.id}</b>`;
+    readout.innerHTML = `${who} · ${drone.status} · battery ${batt} · T+${fmtT(snap.t)}` +
       (target ? ` · over <b>${target.id}</b> (${target.category}, sev ${target.severity})` +
         (target.surveyed ? ` · <b>survey complete</b> (${target.surveyed_by})` : " · surveying…") : "");
     const hdg = unitHeading.get(drone.id) || 0;
@@ -892,6 +1041,7 @@ function render(i) {
   renderMetrics();
   renderFeed();
   renderTicker();
+  renderHitl();
 }
 
 function showBridgeLine() {
@@ -921,15 +1071,33 @@ function updateBranchUI() {
 
 async function loadReplay(policy, branchName) {
   loading = true;
+  flockFallback = false;
+  hitlFallback = false;
   updateBranchUI();
   const status = document.getElementById("status");
   if (!branchName) status.textContent = "Loading replay…";
-  try {
-    const file = `replay-seed0-${policy}${branchName ? "-" + branchName : ""}.json`;
-    const res = await fetch(file);
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    doc = await res.json();
-  } catch (e) {
+  // HITL and flock variants exist only for base replays; branches play
+  // their pre-computed file as today (no queue/flock fields -> today's
+  // display). Candidate order: HITL variant, then flock variant, then
+  // the base replay — the first file that loads wins, so a toggle whose
+  // file is not there yet falls back to the standard replay instead of
+  // failing. The toggle stays ON and retries its file on the next load.
+  const hitlFile = `replay-seed0-${policy}-hitl.json`;
+  const flockFile = `replay-seed0-${policy}-flock.json`;
+  const baseFile = `replay-seed0-${policy}.json`;
+  const candidates = branchName ? [`replay-seed0-${policy}-${branchName}.json`]
+    : [...(hitl ? [hitlFile] : []), ...(flock ? [flockFile] : []), baseFile];
+  let loadedFile = null;
+  for (const file of candidates) {
+    try {
+      const res = await fetch(file);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      doc = await res.json();
+      loadedFile = file;
+      break;
+    } catch (e) { /* try the next candidate */ }
+  }
+  if (!loadedFile) {
     status.textContent = "Replay data couldn't be loaded — check your " +
       "connection and try again.";
     document.getElementById("retry-load").style.display = "block";
@@ -937,7 +1105,11 @@ async function loadReplay(policy, branchName) {
     updateBranchUI();
     return false;
   }
-  if (!branchName) baseMetrics[policy] = doc.metrics;
+  hitlFallback = hitl && !branchName && loadedFile !== hitlFile;
+  flockFallback = flock && !branchName && !hitl && loadedFile !== flockFile;
+  // A flock or HITL replay's metrics are not the base replay's — never
+  // let them stand in for the base in the branch-vs-base delta.
+  if (!branchName && !flock && !hitl) baseMetrics[policy] = doc.metrics;
   if (branchName && !baseMetrics[policy]) {
     try {
       const res = await fetch(`replay-seed0-${policy}.json`);
@@ -948,6 +1120,7 @@ async function loadReplay(policy, branchName) {
   document.getElementById("retry-load").style.display = "none";
   incMarkers.forEach(m => map.removeLayer(m)); incMarkers.clear();
   unitMarkers.forEach(m => map.removeLayer(m)); unitMarkers.clear();
+  flockMarkers.forEach(m => map.removeLayer(m)); flockMarkers.clear();
   trailLines.forEach(l => map.removeLayer(l)); trailLines.clear();
   unitTrail.clear(); unitHeading.clear(); lastTickIdx = -1;
   tickIdx = 0;
@@ -956,6 +1129,11 @@ async function loadReplay(policy, branchName) {
   render(0);
   loading = false;
   updateBranchUI();
+  if (hitlFallback) {
+    status.textContent = "HITL replay not available yet — showing the standard replay.";
+  } else if (flockFallback) {
+    status.textContent = "Flock replay not available yet — showing the standard replay.";
+  }
   return true;
 }
 
@@ -1009,6 +1187,16 @@ document.getElementById("tick").addEventListener("input", e => {
 document.getElementById("policy").addEventListener("change", e => {
   setPlaying(false);
   loadReplay(e.target.value, branch);
+});
+document.getElementById("flock").addEventListener("change", e => {
+  flock = e.target.value === "on";
+  setPlaying(false);
+  loadReplay(document.getElementById("policy").value, branch);
+});
+document.getElementById("hitl").addEventListener("change", e => {
+  hitl = e.target.value === "on";
+  setPlaying(false);
+  loadReplay(document.getElementById("policy").value, branch);
 });
 document.getElementById("speed").addEventListener("change", () => {
   if (playing) setPlaying(true);

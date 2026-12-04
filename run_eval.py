@@ -5,6 +5,8 @@ Usage:
     python run_eval.py --n 5 --seed-start 0   (quick smoke run)
     python run_eval.py --n 50 --no-drones --out evals/baseline-nodrone-50.json
     python run_eval.py --n 50 --baseline-only
+    python run_eval.py --n 50 --flock --out evals/flock-50.json
+        (flock mode: both drones dispatched as one tasked group)
 
 Runs the greedy baseline AND the coordinated agent team over the SAME
 scenarios/seeds and prints the measured comparison -- the thesis number.
@@ -36,6 +38,14 @@ def main():
     ap.add_argument("--out", default=None)
     ap.add_argument("--no-drones", action="store_true",
                     help="run the fleet without drones (Day 1 parity check)")
+    ap.add_argument("--flock", action="store_true",
+                    help="flock mode: Scout/baseline dispatch both drones "
+                         "as one tasked group (default off -- base thesis "
+                         "untouched)")
+    ap.add_argument("--hitl", action="store_true",
+                    help="dispatcher-approval mode: replans wait 2 ticks "
+                         "(10 sim-seconds) for approval (default off for "
+                         "evals -- base and flock evals reproduce exactly)")
     ap.add_argument("--baseline-only", action="store_true")
     ap.add_argument("--agents-only", action="store_true")
     ap.add_argument("--drill", choices=sorted(DRILLS), default=None,
@@ -59,7 +69,10 @@ def main():
                            policies=policies,
                            n_incidents=args.incidents,
                            duration_min=args.duration_min, out_path=args.out,
-                           with_drones=not args.no_drones)
+                           with_drones=not args.no_drones, flock=args.flock,
+                           hitl=args.hitl)
+    print(f"flock mode: {'ON' if args.flock else 'off'}")
+    print(f"hitl mode: {'ON' if args.hitl else 'off'}")
     for name, data in results["policies"].items():
         a = data["aggregate"]
         print(f"policy: {name}")
@@ -71,6 +84,12 @@ def main():
               f"worst run mean: {_fmt(a['worst_run_mean_s'])}s")
         print(f"  coverage <=300s: {a['coverage_300s']*100:.1f}%  "
               f"<=480s: {a['coverage_480s']*100:.1f}%")
+        if args.hitl:
+            q = sum(r.get("hitl_queued", 0) for r in data["runs"])
+            ap_ = sum(r.get("hitl_approved", 0) for r in data["runs"])
+            dr = sum(r.get("hitl_dropped", 0) for r in data["runs"])
+            print(f"  hitl replans: queued {q}  approved {ap_}  "
+                  f"dropped {dr}")
     if len(results["policies"]) == 2:
         runs_b = results["policies"][GreedyBaseline.name]["runs"]
         runs_a = results["policies"][AgentTeam.name]["runs"]

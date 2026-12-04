@@ -10,7 +10,20 @@ Snapshot shape (one entry per tick):
   incidents   -- [{id, lat, lon, category, severity, status,
                    response_s, surveyed, surveyed_by, assigned_units}]
   units       -- [{id, kind, lat, lon, status, incident_id,
-                   battery_s, turnaround_until}]
+                   battery_s, turnaround_until,
+                   flock_id}]   # flock_id only on a drone unit while it
+                                # is flying as part of a flock (both
+                                # members share one flock_id per tasked
+                                # group); absent otherwise, so replays
+                                # recorded with flock off are unchanged.
+  queue       -- [{id, unit_id, incident_id, action, approve_at_tick}]
+                                # pending dispatcher-approval replans;
+                                # present only when the run was recorded
+                                # with HITL on, so HITL-off replays are
+                                # byte-identical to base replays.
+Replay doc top level also carries "flock": true/false (whether the run
+was recorded with flock mode on) and, only when HITL is on, "hitl":
+true (HITL-off docs carry no "hitl" key at all).
 """
 import argparse
 import json
@@ -40,7 +53,7 @@ EVENT_FEED_KINDS = {
     "casualties_updated", "dispatch", "recall", "survey_downgrade",
     "first_arrival", "incident_cleared", "survey_complete", "no_route",
     "drone_rtb_low_battery", "drone_dispatch_refused_battery",
-    "drone_dispatch_refused_turnaround",
+    "drone_dispatch_refused_turnaround", "replan_approved",
 }
 
 
@@ -81,6 +94,15 @@ def format_log_entry(tick, entry):
         text = f"Drone dispatch refused: battery ({entry[2]} -> {entry[3]})"
     elif kind == "drone_dispatch_refused_turnaround":
         text = f"Drone dispatch refused: turnaround ({entry[2]} -> {entry[3]})"
+    elif kind == "replan_approved":
+        # entry: (tick, "replan_approved", replan_id, unit_id,
+        #         incident_id, action)
+        if entry[5] == "recall":
+            text = (f"Dispatcher approved replan {entry[2]}: {entry[3]} "
+                    f"recalled from {entry[4]}")
+        else:  # redirect
+            text = (f"Dispatcher approved replan {entry[2]}: {entry[3]} "
+                    f"redirected -> {entry[4]}")
     else:
         return None
     return {"t": t, "tick": tick, "kind": kind, "text": text}
@@ -180,7 +202,7 @@ BRANCH_EVENTS = ("bridge", "casualties", "weather")
 
 
 def snapshot(world):
-    return {
+    snap = {
         "t": world.tick * TICK_S,
         "incidents": [
             {
@@ -198,22 +220,35 @@ def snapshot(world):
                 "status": u.status, "incident_id": u.incident_id,
                 "battery_s": u.battery_s,
                 "turnaround_until": u.turnaround_until,
+                **({"flock_id": u.flock_id}
+                   if u.kind == "drone" and u.flock_id is not None else {}),
             }
             for u in world.units.values()
         ],
     }
+    if world.hitl:
+        # The approval queue is observable in the data, not just internal
+        # state. HITL-off runs omit the key entirely (byte-identical).
+        snap["queue"] = world.pending_replans()
+    return snap
 
 
 def record(policy, scenario, router, max_ticks=None, events=None,
-           injected=None):
+           injected=None, flock=False, hitl=False):
     """Run one scenario under a policy; return the replay document.
 
     `events` -- extra Event objects injected through the world event bus
     (e.g. a Day 3 branch event). `injected` -- metadata describing them
     for the frontend. The doc's `events` array is the world's audit log
-    as a frontend event feed; `injected` marks the branch.
+    as a frontend event feed; `injected` marks the branch. `flock` --
+    record with flock mode on (default off); the doc carries
+    `"flock": true/false` and flocked drone snapshots carry `flock_id`.
+    `hitl` -- record with dispatcher-approval mode on (default off, so
+    base replays stay byte-identical); the doc carries `"hitl": true`
+    only when on, and snapshots carry the pending-approval `queue`.
     """
-    world = World(router, build_fleet(), seed=scenario.seed)
+    world = World(router, build_fleet(), seed=scenario.seed,
+                  flock_mode=flock, hitl=hitl)
     last_version = -1
     for spec in scenario.incidents:
         spec = dict(spec)
@@ -237,15 +272,20 @@ def record(policy, scenario, router, max_ticks=None, events=None,
         world.step()
         snaps.append(snapshot(world))
         extra += 1
-    return {
+    doc = {
         "seed": scenario.seed,
         "policy": type(policy).__name__,
+        "flock": flock,
         "n_incidents": len(scenario.incidents),
         "ticks": snaps,
         "metrics": world.metrics(),
         "events": event_feed(world),
         "injected": injected or [],
     }
+    if hitl:
+        # HITL-off docs carry no "hitl" key at all (byte-identical).
+        doc["hitl"] = True
+    return doc
 
 
 def main():
@@ -256,6 +296,13 @@ def main():
     ap.add_argument("--event", choices=BRANCH_EVENTS, default=None,
                     help="Day 3 branch: inject this event at --inject-tick")
     ap.add_argument("--inject-tick", type=int, default=INJECT_TICK)
+    ap.add_argument("--flock", action="store_true",
+                    help="record with flock mode on (both drones as one "
+                         "tasked group)")
+    ap.add_argument("--hitl", action="store_true",
+                    help="record with dispatcher-approval mode on "
+                         "(replans wait 2 ticks for approval; default "
+                         "off, so base replays stay byte-identical)")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     router = Router(args.router)
@@ -265,12 +312,13 @@ def main():
         events, injected = branch_events(args.seed, args.event,
                                          args.inject_tick, args.router)
     doc = record(POLICIES[args.policy](), scenario, router,
-                 events=events, injected=injected)
+                 events=events, injected=injected, flock=args.flock,
+                 hitl=args.hitl)
     with open(args.out, "w") as fh:
         json.dump(doc, fh)
     m = doc["metrics"]
     print(f"wrote {args.out}: seed {args.seed} policy {args.policy} "
-          f"event {args.event or '-'} "
+          f"flock {args.flock} hitl {args.hitl} event {args.event or '-'} "
           f"{len(doc['ticks'])} ticks, mean {m['mean_response_s']:.1f}s, "
           f"coverage<=300s {m['coverage_300s']:.1%}")
 

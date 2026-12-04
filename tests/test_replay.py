@@ -131,6 +131,9 @@ def test_format_log_entry_all_feed_kinds():
             10, "drone_dispatch_refused_battery", "DRONE-01", "INC-0000"),
         "drone_dispatch_refused_turnaround": (
             10, "drone_dispatch_refused_turnaround", "DRONE-01", "INC-0000"),
+        "replan_approved": (
+            10, "replan_approved", "RPL-000", "ENG-01", "INC-0000",
+            "redirect"),
     }
     assert set(cases) == EVENT_FEED_KINDS
     for kind, entry in cases.items():

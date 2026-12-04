@@ -41,16 +41,20 @@ def replay_doc(request):
     return request.param, _load(request.param)
 
 
-def test_all_eight_replay_files_exist():
+def test_all_twelve_replay_files_exist():
     names = sorted(os.path.basename(p) for p in glob.glob(
         os.path.join(FRONTEND, "replay-*.json")))
     assert names == [
         "replay-seed0-agents-bridge.json",
         "replay-seed0-agents-casualties.json",
+        "replay-seed0-agents-flock.json",
+        "replay-seed0-agents-hitl.json",
         "replay-seed0-agents-weather.json",
         "replay-seed0-agents.json",
         "replay-seed0-baseline-bridge.json",
         "replay-seed0-baseline-casualties.json",
+        "replay-seed0-baseline-flock.json",
+        "replay-seed0-baseline-hitl.json",
         "replay-seed0-baseline-weather.json",
         "replay-seed0-baseline.json",
     ]
@@ -58,7 +62,16 @@ def test_all_eight_replay_files_exist():
 
 def test_replay_doc_top_level_keys(replay_doc):
     name, doc = replay_doc
-    assert set(doc) == DOC_KEYS, name
+    # Flock replays add exactly one optional key, "flock" (bool); HITL
+    # replays add exactly one optional key, "hitl" (bool). Note the
+    # "flock" key is emitted by record() on every fresh run (false when
+    # off), while "hitl" is emitted only when on -- so presence alone
+    # does not imply flock mode; the filename does.
+    assert DOC_KEYS <= set(doc) <= DOC_KEYS | {"flock", "hitl"}, name
+    if "-flock" in name:
+        assert doc["flock"] is True, name
+    if "-hitl" in name:
+        assert doc["hitl"] is True, name
     assert doc["seed"] == 0
     assert doc["policy"] in ("AgentTeam", "GreedyBaseline")
     assert doc["n_incidents"] == 6
@@ -76,10 +89,22 @@ def test_replay_ticks_are_monotonic_five_second_steps(replay_doc):
 def test_replay_tick_shape(replay_doc):
     name, doc = replay_doc
     for tick in doc["ticks"][:5] + doc["ticks"][-2:]:
-        assert set(tick) == TICK_KEYS, name
+        # HITL replays add exactly one optional tick key, "queue" (the
+        # pending-approval replan list); base replays carry no queue.
+        assert set(tick) == TICK_KEYS or \
+            set(tick) == TICK_KEYS | {"queue"}, name
+        if "queue" in tick:
+            assert isinstance(tick["queue"], list), name
+            for entry in tick["queue"]:
+                assert set(entry) == {"id", "unit_id", "incident_id",
+                                      "action", "approve_at_tick"}, name
         assert len(tick["units"]) == 16
         for unit in tick["units"]:
-            assert set(unit) == UNIT_KEYS, name
+            # Flocked drones add exactly one optional key, "flock_id".
+            assert set(unit) == UNIT_KEYS or \
+                set(unit) == UNIT_KEYS | {"flock_id"}, name
+            if "flock_id" in unit:
+                assert isinstance(unit["flock_id"], str), name
             assert unit["kind"] in ("engine", "medic", "drone")
         for inc in tick["incidents"]:
             assert set(inc) == INCIDENT_KEYS, name
@@ -101,6 +126,55 @@ def test_replay_metrics_are_consistent(replay_doc):
         assert m["median_response_s"] <= m["p95_response_s"]
     assert m["drone_dispatches"] >= m["surveys_completed"]
     assert m["ticks"] == len(doc["ticks"])
+
+
+def test_flock_files_carry_flock_flag_and_id():
+    # Flock replays carry flock=true and shared flock_ids; base replays
+    # have no flock key at all (flock-off replays are byte-identical).
+    for policy in ("agents", "baseline"):
+        flock_doc = _load(f"replay-seed0-{policy}-flock.json")
+        assert flock_doc["flock"] is True
+        flock_ticks = [t for t in flock_doc["ticks"]
+                      if any("flock_id" in u for u in t["units"])]
+        assert flock_ticks, policy
+        ids = {u["flock_id"] for t in flock_ticks for u in t["units"]
+               if "flock_id" in u}
+        assert ids and all(i.startswith("FLK-") for i in ids), policy
+        base_doc = _load(f"replay-seed0-{policy}.json")
+        assert "flock" not in base_doc
+        assert not any("flock_id" in u for t in base_doc["ticks"]
+                       for u in t["units"])
+
+
+def test_hitl_files_carry_hitl_flag_and_queue():
+    # HITL replays carry hitl=true and a queue array on every tick; base
+    # replays have no hitl key and no queue key at all.
+    agents_doc = _load("replay-seed0-agents-hitl.json")
+    assert agents_doc["hitl"] is True
+    assert all("queue" in t for t in agents_doc["ticks"])
+    queued = [t for t in agents_doc["ticks"] if t["queue"]]
+    assert queued  # the coordinated team queues replans on seed 0
+    approved = [e for e in agents_doc["events"]
+                if e["kind"] == "replan_approved"]
+    assert approved
+    assert all(e["text"].startswith("Dispatcher approved replan ")
+               for e in approved)
+    # The baseline never replans (idle-only dispatch, no recalls), so
+    # its HITL replay has the flag and empty queues but no approvals --
+    # and its measured outcome is identical to the base baseline.
+    baseline_doc = _load("replay-seed0-baseline-hitl.json")
+    assert baseline_doc["hitl"] is True
+    assert all("queue" in t for t in baseline_doc["ticks"])
+    assert not any(t["queue"] for t in baseline_doc["ticks"])
+    assert not any(e["kind"] == "replan_approved"
+                   for e in baseline_doc["events"])
+    base_baseline = _load("replay-seed0-baseline.json")
+    assert baseline_doc["metrics"]["mean_response_s"] == \
+        base_baseline["metrics"]["mean_response_s"]
+    for policy in ("agents", "baseline"):
+        base_doc = _load(f"replay-seed0-{policy}.json")
+        assert "hitl" not in base_doc
+        assert not any("queue" in t for t in base_doc["ticks"])
 
 
 def test_seed0_base_agents_beat_baseline():

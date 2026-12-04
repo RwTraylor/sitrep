@@ -26,8 +26,9 @@ from src.scenarios import build_fleet
 
 def _run_policy(router, scenario, policy):
     """Mirror of harness.run_scenario with a stub router: inject the
-    scenario's incidents, call decide() on version bumps, run to clear."""
-    world = World(router, build_fleet(), seed=scenario.seed)
+    scenario's incidents, call decide() on version bumps, run to clear.
+    HITL off, like the eval harness -- this pins the pre-HITL comparison."""
+    world = World(router, build_fleet(), seed=scenario.seed, hitl=False)
     last = -1
     for spec in scenario.incidents:
         spec = dict(spec)

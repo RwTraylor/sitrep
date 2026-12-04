@@ -224,6 +224,75 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
   evals re-run with logs in `evals/*.log`. Full detail in
   `hidden_files/day4-2026-12-04.md` (goal workspace, not in this repo).
 
+## Day 5 status (Dec 4, 2026) — flock mode + dispatcher approval, 300 tests
+
+Ricket's order after reading the submission copy: integrate drones deeper
+with a flock option — plus a human-in-the-loop mode. Both landed Dec 4.
+Neither touches the demo video or the submission copy numbers, and the
+base thesis is untouched: **4.7% faster, +2.7 pp ≤300s** (day4-50.json).
+
+- **Flock mode** (`--flock`, default OFF; `src/sim.py`,
+  `src/agents.py`, `src/policies.py`): the Scout dispatches BOTH drones
+  as one tasked group to a single incident. Assumptions, stated openly:
+  parallel survey halves the 60 s hover to **30 s** (completes on the
+  first member's hover; the other is recalled at once); the flock RTB
+  rule uses the LOWER of the two drones' batteries (one RTB decision,
+  both return together); all-or-nothing dispatch (either drone
+  unavailable → single-drone fallback). Baseline gets flock dispatch
+  too but never acts on surveys (parity). Replay schema: doc
+  `"flock": true/false`, `"flock_id"` on drone snapshots only while
+  flocked (flock-off replays byte-identical). Frontend: Flock toggle
+  (default Off) + grouped centroid marker with a "FLOCK-1" badge +
+  "FLOCK SURVEY — SIMULATED" panel label.
+- **Flock eval — 50 seeds, both policies, flock ON**
+  (`evals/flock-50.json`): **a measured null — slightly negative.**
+  Agents-flock **199.8s** vs baseline-flock 206.9s (**3.4% faster,
+  +1.7 pp ≤300s**, 14/36/0); vs agents-single-drone 197.2s it is
+  **+2.6s slower, −1.0 pp** (0/42/8 — flock never wins a seed).
+  Mechanism: surveys completed fell 261 → 168 — with only 2 drones
+  and 6 incidents per scenario, flocking both to one incident halves
+  survey throughput and the 30 s hover saving is swamped by queueing.
+  Baseline-flock is identical to baseline-single on all 50 seeds.
+- **Dispatcher approval — human-in-the-loop** (`--hitl`, World
+  default ON; harness/evals pass HITL explicitly OFF for base/flock
+  paths): a REPLAN — any `decide()` outcome changing an existing
+  assignment (redirect, recall, re-match) — queues for dispatcher
+  approval and executes at approve-at = now + **2 ticks (10
+  sim-seconds)**, re-validated before executing (dropped, never forced,
+  if the slot filled). **Initial dispatch executes immediately.**
+  Safety actions (drone low-battery RTB, flock second-member recall)
+  are never queued. Snapshots carry a `queue` array; the `events`
+  array carries `replan_approved` entries. Frontend: Dispatcher
+  approval toggle (default ON) + queue panel ("Dispatcher approval —
+  simulated", with the modeled-delay note). HITL replays:
+  `replay-seed0-agents-hitl.json` (4 queue entries, 3 approvals),
+  `replay-seed0-baseline-hitl.json` (0/0 — the baseline never
+  replans, so nothing ever queues).
+- **HITL eval — 50 seeds, both policies, HITL ON**
+  (`evals/hitl-50.json`): agents-HITL **198.9s** vs baseline-HITL
+  206.9s (**3.9% faster, +1.7 pp ≤300s**, 16/34/0); vs agents day-4
+  197.2s, HITL costs **+1.7s (+0.9%), −1.0 pp** (1/44/5) — a small,
+  real cost, mostly on survey downgrades; the thesis survives.
+  Baseline-HITL is identical run-for-run to day-4 baseline. Replans:
+  agents queued 73, approved 67, dropped 6; baseline queued 0.
+- **Real-world grounding** (`hidden_files/flock-grounding-2026-12-04.md`,
+  28 sourced URLs): SAFD flies drones since at least 2017 (SAR,
+  hazmat, high-water rescue, arson; 2 Fotokite Sigma tethered systems
+  bought Sept 2026, $99,362.25; FAA BVLOS waiver 91.113-2026-00814 —
+  Provision 16 defaults to one aircraft per pilot). SAPD RAVEN
+  launched late 2018 (8 officers, 12 DJI drones, ~300 calls/month by
+  mid-2023). 1-pilot-multi-drone is FAA-approved elsewhere since Sept
+  2025 (LVMPD first); **no San Antonio agency on that list**, and no US
+  agency was found flying an autonomous coordinated flock at a live
+  incident — SITREP's flock mode is a planning model, not current
+  agency practice.
+- **Tests: 300 passing** (253 + 15 HITL in `tests/test_hitl.py` + 14
+  flock in `tests/test_flock.py` + 2 frontend contract tests + 16
+  parametrized replay-contract instances from the 4 new replay
+  files). Replay-file count test went 8 → 10 → 12; doc/unit key
+  contracts allow the optional `"flock"` / `"hitl"` / `"queue"` /
+  `"flock_id"` keys.
+
 ## Drones
 
 **Stated assumptions (all in `src/sim.py`).** Flight speed 15 m/s

@@ -81,7 +81,10 @@ def stub_router():
 
 @pytest.fixture
 def world(stub_router):
-    return World(stub_router, build_fleet(), seed=0)
+    # HITL off: these behaviour tests pin pre-HITL mechanics (immediate
+    # redirects/recalls). HITL-on behaviour is pinned in test_hitl.py;
+    # the World default is ON (see src/sim.py).
+    return World(stub_router, build_fleet(), seed=0, hitl=False)
 
 
 def add_inc(world, lat=29.4257, lon=-98.4861, category="medical",

@@ -17,19 +17,24 @@ from .sim import World
 
 
 def run_scenario(router_path, scenario, policy, seed=None, with_drones=True,
-                 fleet_kwargs=None, extra_events=None):
+                 fleet_kwargs=None, extra_events=None, flock=False,
+                 hitl=False):
     """Run one scenario under a policy; return the measured metrics.
 
     `fleet_kwargs` -- passed to build_fleet (Day 4 drills: e.g.
     exclude_stations). `extra_events` -- Event objects injected through
     the world event bus alongside the scenario's incidents (Day 4 drills:
-    e.g. a bridge closure at a fixed tick in every scenario). Both default
-    to the plain fleet / no extra events, so existing callers are
-    unaffected."""
+    e.g. a bridge closure at a fixed tick in every scenario). `flock` --
+    flock mode on (both drones dispatched as one tasked group; default
+    off, so existing callers reproduce the base thesis exactly). `hitl` --
+    dispatcher-approval mode on (replans wait 2 ticks for approval;
+    default off, so existing callers reproduce the base thesis exactly).
+    Both default to the plain fleet / no extra events, so existing callers
+    are unaffected."""
     router = Router(router_path)
     world = World(router, build_fleet(with_drones=with_drones,
                                       **(fleet_kwargs or {})),
-                  seed=scenario.seed)
+                  seed=scenario.seed, flock_mode=flock, hitl=hitl)
     last_version = -1  # force a decide() pass on the first tick
     # Schedule the scenario's incidents as events at their ticks.
     from .sim import Event
@@ -55,6 +60,14 @@ def run_scenario(router_path, scenario, policy, seed=None, with_drones=True,
     m = world.metrics()
     m["seed"] = scenario.seed
     m["policy"] = policy.name
+    m["flock"] = flock
+    m["hitl"] = hitl
+    if hitl:
+        # HITL counters live here, not in World.metrics(), so HITL-off
+        # runs (and base replays) keep the exact metrics shape they had.
+        m["hitl_queued"] = world.hitl_queued
+        m["hitl_approved"] = world.hitl_approved
+        m["hitl_dropped"] = world.hitl_dropped
     return m
 
 
@@ -161,7 +174,7 @@ def per_seed_comparison(baseline_runs, agent_runs):
 
 def run_eval(n=50, seed_start=0, policies=None, router_path=None,
              n_incidents=6, duration_min=30, out_path=None, with_drones=True,
-             fleet_kwargs=None, extra_events=None):
+             fleet_kwargs=None, extra_events=None, flock=False, hitl=False):
     router_path = router_path or os.path.join(
         os.path.dirname(__file__), "..", "data", "osm_downtown.json")
     scenarios = generate_scenarios(n, seed_start=seed_start,
@@ -172,6 +185,8 @@ def run_eval(n=50, seed_start=0, policies=None, router_path=None,
                "n_incidents_per_scenario": n_incidents,
                "duration_min": duration_min,
                "with_drones": with_drones,
+               "flock": flock,
+               "hitl": hitl,
                "fleet_kwargs": fleet_kwargs or {},
                "extra_events": [{"kind": e.kind, "tick": e.tick}
                                 for e in (extra_events or [])],
@@ -179,7 +194,8 @@ def run_eval(n=50, seed_start=0, policies=None, router_path=None,
     for policy in policies or []:
         runs = [run_scenario(router_path, sc, policy, with_drones=with_drones,
                              fleet_kwargs=fleet_kwargs,
-                             extra_events=extra_events)
+                             extra_events=extra_events, flock=flock,
+                             hitl=hitl)
                 for sc in scenarios]
         results["policies"][policy.name] = {
             "aggregate": aggregate(runs),
